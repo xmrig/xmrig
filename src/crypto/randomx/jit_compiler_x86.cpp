@@ -295,13 +295,19 @@ namespace randomx {
 		hasXOP = xmrig::Cpu::info()->hasXOP();
 
 		allocatedSize = initDatasetAVX2 ? (CodeSize * 4) : (CodeSize * 2);
-		allocatedCode = static_cast<uint8_t*>(allocExecutableMemory(allocatedSize,
+
+		const bool hugePages =
 #			ifdef XMRIG_SECURE_JIT
-			false
+			false;
 #			else
-			hugePagesJIT && hugePagesEnable
+			hugePagesJIT && hugePagesEnable;
 #			endif
-		));
+
+		if (hugePages) {
+			allocatedSize = xmrig::VirtualMemory::align(allocatedSize);
+		}
+
+		allocatedCode = static_cast<uint8_t*>(allocExecutableMemory(allocatedSize, hugePages));
 
 		// Shift code base address to improve caching - all threads will use different L2/L3 cache sets
 		code = allocatedCode + (codeOffset.fetch_add(codeOffsetIncrement) % CodeSize);
@@ -364,7 +370,9 @@ namespace randomx {
 		generateProgramEpilogue(prog, pcfg);
 	}
 
-	void JitCompilerX86::generateProgramLight(Program& prog, ProgramConfiguration& pcfg, uint32_t datasetOffset) {
+	void JitCompilerX86::generateProgramLight(Program& prog, ProgramConfiguration& pcfg, uint32_t datasetOffset, uint32_t flags) {
+		vm_flags = flags;
+
 		generateProgramPrologue(prog, pcfg);
 		if (RandomX_CurrentConfig.Tweak_V2_PREFETCH) {
 			emit(codeReadDatasetLightSshInitV2, readDatasetLightInitV2Size, code, codePos);

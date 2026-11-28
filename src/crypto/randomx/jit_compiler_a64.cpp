@@ -218,7 +218,7 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 #	endif
 }
 
-void JitCompilerA64::generateProgramLight(Program& program, ProgramConfiguration& config, uint32_t datasetOffset)
+void JitCompilerA64::generateProgramLight(Program& program, ProgramConfiguration& config, uint32_t datasetOffset, uint32_t flags)
 {
 	if (!allocatedSize) {
 		allocate(CodeSize);
@@ -228,6 +228,8 @@ void JitCompilerA64::generateProgramLight(Program& program, ProgramConfiguration
 		enableWriting();
 	}
 #endif
+
+	vm_flags = flags;
 
 	uint32_t codePos = MainLoopBegin + 4;
 
@@ -500,6 +502,11 @@ void JitCompilerA64::flushInstructionCache() const
 void JitCompilerA64::allocate(size_t size)
 {
 	allocatedSize = size;
+
+	if (hugePages) {
+		allocatedSize = xmrig::VirtualMemory::align(allocatedSize);
+	}
+
 	code = static_cast<uint8_t*>(allocExecutableMemory(allocatedSize, hugePages));
 
 	initialCacheFlushDone = false;

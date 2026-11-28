@@ -55,7 +55,7 @@ namespace randomx {
 		compiler.enableWriting();
 #		endif
 
-		compiler.generateProgramLight(program, config, datasetOffset);
+		compiler.generateProgramLight(program, config, datasetOffset, randomx_vm::getFlags());
 
 		CompiledVm<softAes>::execute();
 	}

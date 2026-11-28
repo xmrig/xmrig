@@ -626,7 +626,15 @@ namespace randomx {
 	}
 
 	JitCompilerRV64::JitCompilerRV64(bool hugePagesEnable, bool) {
-		state.code = static_cast<uint8_t*>(allocExecutableMemory(CodeSize, hugePagesJIT && hugePagesEnable));
+		allocatedSize = CodeSize;
+
+		const bool hugePages = hugePagesJIT && hugePagesEnable;
+
+		if (hugePages) {
+			allocatedSize = xmrig::VirtualMemory::align(allocatedSize);
+		}
+
+		state.code = static_cast<uint8_t*>(allocExecutableMemory(allocatedSize, hugePages));
 		state.emitAt(LiteralPoolOffset, codeLiterals, sizeLiterals);
 
 		const uint32_t L1_Mask = RandomX_CurrentConfig.ScratchpadL1_Size - 8;
@@ -647,7 +655,13 @@ namespace randomx {
 
 		if (xmrig::Cpu::info()->hasRISCV_Vector()) {
 			vectorCodeSize = ((uint8_t*)randomx_riscv64_vector_code_end) - ((uint8_t*)randomx_riscv64_vector_code_begin);
-			vectorCode = static_cast<uint8_t*>(allocExecutableMemory(vectorCodeSize, hugePagesJIT && hugePagesEnable));
+			allocatedVectorSize = vectorCodeSize;
+
+			if (hugePages) {
+				allocatedVectorSize = xmrig::VirtualMemory::align(allocatedVectorSize);
+			}
+
+			vectorCode = static_cast<uint8_t*>(allocExecutableMemory(allocatedVectorSize, hugePages));
 
 			if (vectorCode) {
 				memcpy(vectorCode, reinterpret_cast<uint8_t*>(randomx_riscv64_vector_code_begin), vectorCodeSize);
@@ -657,9 +671,9 @@ namespace randomx {
 	}
 
 	JitCompilerRV64::~JitCompilerRV64() {
-		freePagedMemory(state.code, CodeSize);
+		freePagedMemory(state.code, allocatedSize);
 		if (vectorCode) {
-			freePagedMemory(vectorCode, vectorCodeSize);
+			freePagedMemory(vectorCode, allocatedVectorSize);
 		}
 	}
 
@@ -699,7 +713,7 @@ namespace randomx {
 		clearCache(state);
 	}
 
-	void JitCompilerRV64::generateProgramLight(Program& prog, ProgramConfiguration& pcfg, uint32_t datasetOffset) {
+	void JitCompilerRV64::generateProgramLight(Program& prog, ProgramConfiguration& pcfg, uint32_t datasetOffset, uint32_t /*flags*/) {
 		if (vectorCode) {
 			generateProgramVectorRV64(vectorCode, prog, pcfg, inst_map, entryDataInit, datasetOffset);
 			return;
