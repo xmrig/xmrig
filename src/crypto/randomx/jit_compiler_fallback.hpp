@@ -50,7 +50,7 @@ namespace randomx {
 		void generateProgram(Program&, ProgramConfiguration&, uint32_t) {
 
 		}
-		void generateProgramLight(Program&, ProgramConfiguration&, uint32_t) {
+		void generateProgramLight(Program&, ProgramConfiguration&, uint32_t, uint32_t) {
 
 		}
 		template<size_t N>
