@@ -82,7 +82,7 @@ namespace randomx {
 
 		void prepare() {}
 		void generateProgram(Program&, ProgramConfiguration&, uint32_t);
-		void generateProgramLight(Program&, ProgramConfiguration&, uint32_t);
+		void generateProgramLight(Program&, ProgramConfiguration&, uint32_t, uint32_t);
 
 		template<size_t N>
 		void generateSuperscalarHash(SuperscalarProgram(&programs)[N]);
@@ -107,6 +107,9 @@ namespace randomx {
 		static uint8_t inst_map[256];
 	private:
 		CompilerState state;
+
+		size_t allocatedSize = 0;
+		size_t allocatedVectorSize = 0;
 
 		uint8_t* vectorCode = nullptr;
 		size_t vectorCodeSize = 0;

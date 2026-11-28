@@ -60,7 +60,7 @@ if (XMRIG_RISCV)
     try_run(RANDOMX_VECTOR_RUN_FAIL
         RANDOMX_VECTOR_COMPILE_OK
         ${CMAKE_CURRENT_BINARY_DIR}/
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_vector.s
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_vector.S
         COMPILE_DEFINITIONS "-march=rv64gcv")
 
     if (RANDOMX_VECTOR_COMPILE_OK AND NOT RANDOMX_VECTOR_RUN_FAIL)
@@ -73,7 +73,7 @@ if (XMRIG_RISCV)
     try_run(RANDOMX_ZICBOP_RUN_FAIL
         RANDOMX_ZICBOP_COMPILE_OK
         ${CMAKE_CURRENT_BINARY_DIR}/
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zicbop.s
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zicbop.S
         COMPILE_DEFINITIONS "-march=rv64gc_zicbop")
 
     if (RANDOMX_ZICBOP_COMPILE_OK AND NOT RANDOMX_ZICBOP_RUN_FAIL)
@@ -86,7 +86,7 @@ if (XMRIG_RISCV)
     try_run(RANDOMX_ZBA_RUN_FAIL
         RANDOMX_ZBA_COMPILE_OK
         ${CMAKE_CURRENT_BINARY_DIR}/
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zba.s
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zba.S
         COMPILE_DEFINITIONS "-march=rv64gc_zba")
 
     if (RANDOMX_ZBA_COMPILE_OK AND NOT RANDOMX_ZBA_RUN_FAIL)
@@ -99,7 +99,7 @@ if (XMRIG_RISCV)
     try_run(RANDOMX_ZBB_RUN_FAIL
         RANDOMX_ZBB_COMPILE_OK
         ${CMAKE_CURRENT_BINARY_DIR}/
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zbb.s
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zbb.S
         COMPILE_DEFINITIONS "-march=rv64gc_zbb")
 
     if (RANDOMX_ZBB_COMPILE_OK AND NOT RANDOMX_ZBB_RUN_FAIL)
@@ -112,7 +112,7 @@ if (XMRIG_RISCV)
     try_run(RANDOMX_ZVKB_RUN_FAIL
         RANDOMX_ZVKB_COMPILE_OK
         ${CMAKE_CURRENT_BINARY_DIR}/
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zvkb.s
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zvkb.S
         COMPILE_DEFINITIONS "-march=rv64gcv_zvkb")
 
     if (RANDOMX_ZVKB_COMPILE_OK AND NOT RANDOMX_ZVKB_RUN_FAIL)
@@ -125,7 +125,7 @@ if (XMRIG_RISCV)
     try_run(RANDOMX_ZVKNED_RUN_FAIL
         RANDOMX_ZVKNED_COMPILE_OK
         ${CMAKE_CURRENT_BINARY_DIR}/
-        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zvkned.s
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_zvkned.S
         COMPILE_DEFINITIONS "-march=rv64gcv_zvkned")
 
     if (RANDOMX_ZVKNED_COMPILE_OK AND NOT RANDOMX_ZVKNED_RUN_FAIL)

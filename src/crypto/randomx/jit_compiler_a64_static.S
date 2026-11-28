@@ -48,7 +48,7 @@
 	.global DECL(randomx_program_aarch64_v2_FE_mix)
 	.global DECL(randomx_program_aarch64_v1_FE_mix)
 	.global DECL(randomx_program_aarch64_v2_FE_mix_soft_aes)
-#if !defined(__APPLE__) && !defined(__clang__)
+#if defined(__ELF__)
 	.hidden DECL(randomx_program_aarch64_aes_lut_pointers)
 #endif
 	.global DECL(randomx_program_aarch64_aes_lut_pointers)
@@ -118,7 +118,7 @@
 # v28 -> temporary
 # v29 -> E 'and' mask = 0x00ffffffffc0000000ffffffffc00000
 # v30 -> E 'or' mask  = 0x3*00000000******3*00000000******
-# v31 -> scale mask   = 0x81f000000000000081f0000000000000
+# v31 -> scale mask   = 0x80f000000000000080f0000000000000
 
 	.balign 4
 DECL(randomx_program_aarch64):

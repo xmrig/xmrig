@@ -403,28 +403,6 @@ FORCE_INLINE void rx_store_vec_i128(rx_vec_i128 *_P, rx_vec_i128 _B) {
 #endif
 }
 
-FORCE_INLINE rx_vec_f128 rx_cast_vec_i2f(rx_vec_i128 a) {
-#if defined(NATIVE_LITTLE_ENDIAN)
-	rx_vec_f128 x;
-	x.i = a;
-	return x;
-#else
-	alignas(16) char buf[16];
-	rx_store_vec_i128((rx_vec_i128*)buf, a);
-	return rx_load_vec_f128((double*)buf);
-#endif
-}
-
-FORCE_INLINE rx_vec_i128 rx_cast_vec_f2i(rx_vec_f128 a) {
-#if defined(NATIVE_LITTLE_ENDIAN)
-	return a.i;
-#else
-	alignas(16) char buf[16];
-	rx_store_vec_f128((double*)buf, a);
-	return rx_load_vec_i128((rx_vec_i128*)buf);
-#endif
-}
-
 FORCE_INLINE rx_vec_f128 rx_cvt_packed_int_vec_f128(const void* addr) {
 	vec_u x;
 	x.d64[0] = (double)unsigned32ToSigned2sCompl(load32((uint8_t*)addr + 0));
@@ -799,6 +777,28 @@ FORCE_INLINE void rx_store_vec_i128(rx_vec_i128 *_P, rx_vec_i128 _B) {
 	store32(ptr + 1, _B.u32[1]);
 	store32(ptr + 2, _B.u32[2]);
 	store32(ptr + 3, _B.u32[3]);
+#endif
+}
+
+FORCE_INLINE rx_vec_f128 rx_cast_vec_i2f(rx_vec_i128 a) {
+#if defined(NATIVE_LITTLE_ENDIAN)
+	rx_vec_f128 x;
+	x.i = a;
+	return x;
+#else
+	alignas(16) char buf[16];
+	rx_store_vec_i128((rx_vec_i128*)buf, a);
+	return rx_load_vec_f128((double*)buf);
+#endif
+}
+
+FORCE_INLINE rx_vec_i128 rx_cast_vec_f2i(rx_vec_f128 a) {
+#if defined(NATIVE_LITTLE_ENDIAN)
+	return a.i;
+#else
+	alignas(16) char buf[16];
+	rx_store_vec_f128((double*)buf, a);
+	return rx_load_vec_i128((rx_vec_i128*)buf);
 #endif
 }
 
