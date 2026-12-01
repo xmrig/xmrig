@@ -59,7 +59,7 @@ public:
         CN_RWZ          = 0x63150277,   // "cn/rwz"           CryptoNight variant 2 with 3/4 iterations and reversed shuffle operation (Graft). Deprecated.
         CN_ZLS          = 0x6315027a,   // "cn/zls"           CryptoNight variant 2 with 3/4 iterations (Zelerius). Deprecated.
         CN_DOUBLE       = 0x63150264,   // "cn/double"        CryptoNight variant 2 with double iterations (X-CASH). Deprecated.
-        CN_CCX          = 0x63150063,   // "cn/ccx"           Conceal (CCX)
+        CN_CCX          = 0x63150063,   // "cn/ccx"           Conceal (CCX). Deprecated.
         CN_LITE_0       = 0x63140000,   // "cn-lite/0"        CryptoNight-Lite variant 0. Deprecated.
         CN_LITE_1       = 0x63140100,   // "cn-lite/1"        CryptoNight-Lite variant 1. Deprecated.
         CN_HEAVY_0      = 0x63160000,   // "cn-heavy/0"       CryptoNight-Heavy (4 MB). Deprecated.

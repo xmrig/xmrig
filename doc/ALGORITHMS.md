@@ -16,7 +16,6 @@ Option `coin` useful for pools without [algorithm negotiation](https://xmrig.com
 | `rx/yada` | 2 MB | 6.22.0+ | RandomYada (RandomX variant for YadaCoin). |  |
 | `ghostrider` | 2 MB | 6.16.0+ | GhostRider (Raptoreum). | CPU only |
 | `cn/upx2` | 128 KB | 6.12.0+ | CryptoNight-UPX2 (uPlexa). |  |
-| `cn/ccx` | 2 MB | 6.2.0+ | CryptoNight variant 0 (modified, Conceal). |  |
 | `kawpow` | - | 6.0.0+ | KawPow (Ravencoin) | GPU only |
 | `rx/sfx` | 2 MB | 5.4.0+ | RandomSFX (RandomX variant for Safex). |  |
 | `rx/arq` | 256 KB | 4.3.0+ | RandomARQ (RandomX variant for ArQmA). |  |
@@ -33,6 +32,7 @@ No live coin uses these algorithms anymore. They still work, but will be removed
 |------|--------|---------|-------------|-------|
 | `rx/graft` | 2 MB | 6.15.0+ | RandomGRAFT (RandomX variant for Graft). |  |
 | `argon2/chukwav2` | 1 MB | 6.4.0+ | Argon2id (Chukwa v2). | CPU only |
+| `cn/ccx` | 2 MB | 6.2.0+ | CryptoNight variant 0 (modified, Conceal). |  |
 | `cn-pico/tlo` | 256 KB | 5.5.0+ | CryptoNight-Pico (Talleo). |  |
 | `argon2/ninja` | 256 KB | 3.1.0+ | Argon2id (WRKZ), alias `argon2/wrkz`. | CPU only |
 | `cn/fast` | 2 MB | 3.0.0+ | CryptoNight variant 1 with half iterations. |  |

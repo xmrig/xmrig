@@ -362,6 +362,7 @@ bool xmrig::Algorithm::isDeprecated(Id id)
     case CN_RWZ:
     case CN_ZLS:
     case CN_DOUBLE:
+    case CN_CCX:
     case CN_LITE_0:
     case CN_LITE_1:
     case CN_HEAVY_0:
