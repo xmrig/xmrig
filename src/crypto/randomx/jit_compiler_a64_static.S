@@ -67,13 +67,11 @@
 	.global DECL(randomx_calc_dataset_item_aarch64_mix)
 	.global DECL(randomx_calc_dataset_item_aarch64_store_result)
 	.global DECL(randomx_calc_dataset_item_aarch64_end)
-#ifdef XMRIG_OS_MACOS
 	.global DECL(randomx_init_dataset_aarch64_pair)
 	.global DECL(randomx_init_dataset_aarch64_pair_tail_call)
 	.global DECL(randomx_calc_dataset_pair_aarch64_mix)
 	.global DECL(randomx_calc_dataset_pair_aarch64_store)
 	.global DECL(randomx_calc_dataset_pair_aarch64_end)
-#endif
 
 # Register allocation
 
@@ -896,7 +894,6 @@ DECL(randomx_calc_dataset_item_aarch64_store_result):
 
 DECL(randomx_calc_dataset_item_aarch64_end):
 
-#ifdef XMRIG_OS_MACOS
 DECL(randomx_init_dataset_aarch64_pair):
 	# Save callee-saved registers once for the whole item range.
 	stp	x19, x20, [sp, -96]!
@@ -1015,7 +1012,6 @@ DECL(randomx_calc_dataset_pair_aarch64_store):
 	ret
 
 DECL(randomx_calc_dataset_pair_aarch64_end):
-#endif
 
 #if defined(__ELF__)
 .section .note.GNU-stack,"",%progbits

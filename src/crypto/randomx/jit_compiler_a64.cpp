@@ -28,11 +28,6 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-#ifdef XMRIG_OS_MACOS
-#include <cstring>
-#include <sys/sysctl.h>
-#endif
-
 #include "crypto/randomx/jit_compiler_a64.hpp"
 #include "crypto/common/VirtualMemory.h"
 #include "crypto/randomx/program.hpp"
@@ -109,19 +104,6 @@ static size_t CalcDatasetItemSize()
 	((uint8_t*)randomx_calc_dataset_item_aarch64_end - (uint8_t*)randomx_calc_dataset_item_aarch64_store_result);
 }
 
-#ifdef XMRIG_OS_MACOS
-// Enable only on the Apple M4 configuration covered by the benchmarks.
-static bool usePairedDatasetInit()
-{
-	static const bool enabled = []() {
-		char brand[32] = {};
-		size_t size = sizeof(brand);
-		return sysctlbyname("machdep.cpu.brand_string", brand, &size, nullptr, 0) == 0 &&
-			std::strcmp(brand, "Apple M4") == 0;
-	}();
-	return enabled;
-}
-
 static size_t CalcDatasetItemPairSize()
 {
 	const auto prologue = (uint8_t*)randomx_calc_dataset_pair_aarch64_mix - (uint8_t*)randomx_init_dataset_aarch64_pair;
@@ -134,7 +116,6 @@ static size_t CalcDatasetItemPairSize()
 	return prologue + RandomX_ConfigurationBase::CacheAccesses *
 		(mix + stageInstructions * sizeof(uint32_t) + maxInstructions * maxBytesPerInstruction) + epilogue;
 }
-#endif
 
 constexpr uint8_t IntRegMap[8] = { 4, 5, 6, 7, 12, 13, 14, 15 };
 
@@ -355,12 +336,16 @@ void JitCompilerA64::generateProgramLight(Program& program, ProgramConfiguration
 #	endif
 }
 
-#ifdef XMRIG_OS_MACOS
 template<size_t N>
 void JitCompilerA64::generateDatasetItemPair(SuperscalarProgram(&programs)[N], uint32_t& codePos)
 {
 	static constexpr uint8_t laneB[8] = { 14, 15, 16, 17, 21, 22, 23, 24 };
+	constexpr uint32_t cacheMemoryReg = 8;
+	constexpr uint32_t registerValueAReg = 10;
+	constexpr uint32_t mixBlockAReg = 11;
 	constexpr uint32_t tmp_reg = 12;
+	constexpr uint32_t registerValueBReg = 25;
+	constexpr uint32_t mixBlockBReg = 26;
 
 	const auto copyTemplate = [&](const uint8_t* begin, const uint8_t* end) {
 		const auto size = end - begin;
@@ -384,8 +369,8 @@ void JitCompilerA64::generateDatasetItemPair(SuperscalarProgram(&programs)[N], u
 	const auto prefetch = [&](uint32_t address, uint32_t value) {
 		// and address, value, CacheSize / CacheLineSize - 1
 		emit32(0x92400000 | address | (value << 5) | cacheMask, code, codePos);
-		// add address, x8, address, lsl 6
-		emit32(ARMV8A::ADD | address | (8 << 5) | (6 << 10) | (address << 16), code, codePos);
+		// add address, cacheMemoryReg, address, lsl 6
+		emit32(ARMV8A::ADD | address | (cacheMemoryReg << 5) | (6 << 10) | (address << 16), code, codePos);
 		// prfm pldl1strm, [address]
 		emit32(0xF9800001 | (address << 5), code, codePos);
 	};
@@ -400,8 +385,8 @@ void JitCompilerA64::generateDatasetItemPair(SuperscalarProgram(&programs)[N], u
 
 	for (size_t i = 0; i < RandomX_ConfigurationBase::CacheAccesses; ++i)
 	{
-		prefetch(11, 10);
-		prefetch(26, 25);
+		prefetch(mixBlockAReg, registerValueAReg);
+		prefetch(mixBlockBReg, registerValueBReg);
 		SuperscalarProgram& program = programs[i];
 		const size_t size = program.getSize();
 		const uint32_t jump = codePos;
@@ -470,14 +455,12 @@ void JitCompilerA64::generateDatasetItemPair(SuperscalarProgram(&programs)[N], u
 
 		copyTemplate(mix, store);
 		const size_t address = program.getAddressRegister();
-		emit32(ARMV8A::MOV_REG | 10 | (address << 16), code, codePos);
-		emit32(ARMV8A::MOV_REG | 25 | (laneB[address] << 16), code, codePos);
+		emit32(ARMV8A::MOV_REG | registerValueAReg | (address << 16), code, codePos);
+		emit32(ARMV8A::MOV_REG | registerValueBReg | (laneB[address] << 16), code, codePos);
 	}
 
 	copyTemplate(store, (const uint8_t*)randomx_calc_dataset_pair_aarch64_end);
 }
-
-#endif
 
 template<size_t N>
 void JitCompilerA64::generateSuperscalarHash(SuperscalarProgram(&programs)[N])
@@ -485,12 +468,7 @@ void JitCompilerA64::generateSuperscalarHash(SuperscalarProgram(&programs)[N])
 	alwaysFlushWholeAllocation = true;
 
 	if (!allocatedSize) {
-#ifdef XMRIG_OS_MACOS
-		const size_t pairSize = usePairedDatasetInit() ? CalcDatasetItemPairSize() : 0;
-		allocate(CodeSize + CalcDatasetItemSize() + pairSize);
-#else
-		allocate(CodeSize + CalcDatasetItemSize());
-#endif
+		allocate(CodeSize + CalcDatasetItemSize() + CalcDatasetItemPairSize());
 	}
 #ifdef XMRIG_SECURE_JIT
 	else {
@@ -608,11 +586,7 @@ void JitCompilerA64::generateSuperscalarHash(SuperscalarProgram(&programs)[N])
 	memcpy(code + codePos, p1, p2 - p1);
 	codePos += p2 - p1;
 
-#ifdef XMRIG_OS_MACOS
-	if (usePairedDatasetInit()) {
-		generateDatasetItemPair(programs, codePos);
-	}
-#endif
+	generateDatasetItemPair(programs, codePos);
 
 #	ifndef XMRIG_SECURE_JIT
 	flushInstructionCache();
@@ -627,12 +601,7 @@ DatasetInitFunc* JitCompilerA64::getDatasetInitFunc() const
 	enableExecution();
 #	endif
 
-#ifdef XMRIG_OS_MACOS
-	if (pairDatasetInitOffset) {
-		return (DatasetInitFunc*)(code + pairDatasetInitOffset);
-	}
-#endif
-	return (DatasetInitFunc*)(code + (((uint8_t*)randomx_init_dataset_aarch64) - ((uint8_t*)randomx_program_aarch64)));
+	return (DatasetInitFunc*)(code + pairDatasetInitOffset);
 }
 
 size_t JitCompilerA64::getCodeSize()
