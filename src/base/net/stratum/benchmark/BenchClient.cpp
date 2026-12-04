@@ -40,6 +40,11 @@
 #endif
 
 
+#ifdef XMRIG_FEATURE_HTTP
+static constexpr uint64_t kHttpTimeout = 30000;
+#endif
+
+
 xmrig::BenchClient::BenchClient(const std::shared_ptr<BenchConfig> &benchmark, IClientListener* listener) :
     m_listener(listener),
     m_benchmark(benchmark),
@@ -361,6 +366,8 @@ void xmrig::BenchClient::send(Request request)
     case GET_BENCH:
         {
             FetchRequest req(HTTP_GET, m_ip, BenchConfig::kApiPort, fmt::format("/1/benchmark/{}", m_job.id()).c_str(), BenchConfig::kApiTLS, true);
+            req.timeout = kHttpTimeout;
+
             fetch(tag(), std::move(req), m_httpListener);
         }
         break;
@@ -385,6 +392,7 @@ void xmrig::BenchClient::send(Request request)
 #           endif
 
             FetchRequest req(HTTP_POST, m_ip, BenchConfig::kApiPort, "/1/benchmark", doc, BenchConfig::kApiTLS, true);
+            req.timeout = kHttpTimeout;
 
             if (!m_token.isEmpty()) {
                 req.headers.insert({ "Authorization", fmt::format("Bearer {}", m_token)});
@@ -427,6 +435,7 @@ void xmrig::BenchClient::update(const rapidjson::Value &body)
     assert(!m_token.isEmpty());
 
     FetchRequest req(HTTP_PATCH, m_ip, BenchConfig::kApiPort, fmt::format("/1/benchmark/{}", m_job.id()).c_str(), body, BenchConfig::kApiTLS, true);
+    req.timeout = kHttpTimeout;
     req.headers.insert({ "Authorization", fmt::format("Bearer {}", m_token)});
 
     fetch(tag(), std::move(req), m_httpListener);
