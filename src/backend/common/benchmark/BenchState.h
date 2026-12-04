@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2020 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2020 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -45,10 +45,17 @@ public:
     static void init(IBenchListener *listener, uint32_t size);
     static void setSize(uint32_t size);
 
+    inline static uint64_t count()          { return m_count; }
     inline static uint64_t data()           { return m_data; }
-    inline static void add(uint64_t value)  { m_data.fetch_xor(value, std::memory_order_relaxed); }
+
+    inline static void add(uint64_t value)
+    {
+        m_data.fetch_xor(value, std::memory_order_relaxed);
+        m_count.fetch_add(1, std::memory_order_relaxed);
+    }
 
 private:
+    static std::atomic<uint64_t> m_count;
     static std::atomic<uint64_t> m_data;
 };
 

@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2020 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2020 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -50,12 +50,20 @@ void xmrig::Benchmark::start()
 
 void xmrig::Benchmark::printProgress() const
 {
-    if (!m_startTime || !m_current) {
+    if (!m_startTime || !m_current || !BenchState::size()) {
         return;
     }
 
-    const double dt      = static_cast<double>(Chrono::steadyMSecs() - m_startTime) / 1000.0;
-    const double percent = static_cast<double>(m_current) / BenchState::size() * 100.0;
+    const double dt     = static_cast<double>(Chrono::steadyMSecs() - m_startTime) / 1000.0;
+    const uint64_t done = BenchState::count();
 
-    LOG_NOTICE("%s " MAGENTA_BOLD("%5.2f%% ") CYAN_BOLD("%" PRIu64) CYAN("/%u") BLACK_BOLD(" (%.3fs)"), Tags::bench(), percent, m_current, BenchState::size(), dt);
+    if (!done) {
+        LOG_NOTICE("%s " YELLOW("waiting for the benchmark server") BLACK_BOLD(" (%.3fs)"), Tags::bench(), dt);
+
+        return;
+    }
+
+    const double percent = static_cast<double>(done) / BenchState::size() * 100.0;
+
+    LOG_NOTICE("%s " MAGENTA_BOLD("%5.2f%% ") CYAN_BOLD("%" PRIu64) CYAN("/%u") BLACK_BOLD(" (%.3fs)"), Tags::bench(), percent, done, BenchState::size(), dt);
 }

@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -37,6 +37,11 @@
 
 #ifdef XMRIG_FEATURE_DMI
 #   include "hw/dmi/DmiReader.h"
+#endif
+
+
+#ifdef XMRIG_FEATURE_HTTP
+static constexpr uint64_t kHttpTimeout = 30000;
 #endif
 
 
@@ -166,7 +171,9 @@ void xmrig::BenchClient::onBenchDone(uint64_t result, uint64_t diff, uint64_t ts
     const uint64_t ref = referenceHash();
     const char *color  = ref ? ((result == ref) ? GREEN_BOLD_S : RED_BOLD_S) : BLACK_BOLD_S;
 
-    const double dt = static_cast<int64_t>(ts - m_readyTime) / 1000.0;
+    // An online benchmark starts when the server replies, not when the warm-up job before it starts.
+    const uint64_t startTime = m_startTime ? m_startTime : m_readyTime;
+    const double dt          = static_cast<int64_t>(ts - startTime) / 1000.0;
     LOG_NOTICE("%s " WHITE_BOLD("benchmark finished in ") CYAN_BOLD("%.3f seconds (%.1f h/s)") WHITE_BOLD_S " hash sum = " CLEAR "%s%016" PRIX64 CLEAR, tag(), dt, BenchState::size() / dt, color, result);
 
     if (m_token.isEmpty()) {
@@ -361,6 +368,8 @@ void xmrig::BenchClient::send(Request request)
     case GET_BENCH:
         {
             FetchRequest req(HTTP_GET, m_ip, BenchConfig::kApiPort, fmt::format("/1/benchmark/{}", m_job.id()).c_str(), BenchConfig::kApiTLS, true);
+            req.timeout = kHttpTimeout;
+
             fetch(tag(), std::move(req), m_httpListener);
         }
         break;
@@ -385,6 +394,7 @@ void xmrig::BenchClient::send(Request request)
 #           endif
 
             FetchRequest req(HTTP_POST, m_ip, BenchConfig::kApiPort, "/1/benchmark", doc, BenchConfig::kApiTLS, true);
+            req.timeout = kHttpTimeout;
 
             if (!m_token.isEmpty()) {
                 req.headers.insert({ "Authorization", fmt::format("Bearer {}", m_token)});
@@ -427,6 +437,7 @@ void xmrig::BenchClient::update(const rapidjson::Value &body)
     assert(!m_token.isEmpty());
 
     FetchRequest req(HTTP_PATCH, m_ip, BenchConfig::kApiPort, fmt::format("/1/benchmark/{}", m_job.id()).c_str(), body, BenchConfig::kApiTLS, true);
+    req.timeout = kHttpTimeout;
     req.headers.insert({ "Authorization", fmt::format("Bearer {}", m_token)});
 
     fetch(tag(), std::move(req), m_httpListener);
