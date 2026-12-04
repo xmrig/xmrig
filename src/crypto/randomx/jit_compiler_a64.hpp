@@ -91,9 +91,12 @@ namespace randomx {
 		size_t generatedProgramEnd = 0;
 		mutable bool initialCacheFlushDone = false;
 		bool alwaysFlushWholeAllocation = false;
+		uint32_t pairDatasetInitOffset = 0;
 
 		void allocate(size_t size);
 		void flushInstructionCache() const;
+		template<size_t N>
+		void generateDatasetItemPair(SuperscalarProgram(&programs)[N], uint32_t& codePos);
 
 		static void emit32(uint32_t val, uint8_t* code, uint32_t& codePos)
 		{

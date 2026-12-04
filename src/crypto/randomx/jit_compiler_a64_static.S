@@ -67,6 +67,11 @@
 	.global DECL(randomx_calc_dataset_item_aarch64_mix)
 	.global DECL(randomx_calc_dataset_item_aarch64_store_result)
 	.global DECL(randomx_calc_dataset_item_aarch64_end)
+	.global DECL(randomx_init_dataset_aarch64_pair)
+	.global DECL(randomx_init_dataset_aarch64_pair_tail_call)
+	.global DECL(randomx_calc_dataset_pair_aarch64_mix)
+	.global DECL(randomx_calc_dataset_pair_aarch64_store)
+	.global DECL(randomx_calc_dataset_pair_aarch64_end)
 
 # Register allocation
 
@@ -888,6 +893,125 @@ DECL(randomx_calc_dataset_item_aarch64_store_result):
 	ret
 
 DECL(randomx_calc_dataset_item_aarch64_end):
+
+DECL(randomx_init_dataset_aarch64_pair):
+	# Save callee-saved registers once for the whole item range.
+	stp	x19, x20, [sp, -96]!
+	stp	x21, x22, [sp, 16]
+	stp	x23, x24, [sp, 32]
+	stp	x25, x26, [sp, 48]
+	stp	x27, x28, [sp, 64]
+	str	x30, [sp, 80]
+	ldr	x0, [x0]
+	sub	x20, x3, x2
+	cmp	x20, 2
+	b.lo	randomx_init_dataset_aarch64_pair_tail
+
+randomx_init_dataset_aarch64_pair_loop:
+	bl	randomx_calc_dataset_pair_aarch64
+	add	x1, x1, 128
+	add	x2, x2, 2
+	sub	x20, x20, 2
+	cmp	x20, 2
+	b.hs	randomx_init_dataset_aarch64_pair_loop
+
+randomx_init_dataset_aarch64_pair_tail:
+	cbz	x20, randomx_init_dataset_aarch64_pair_done
+DECL(randomx_init_dataset_aarch64_pair_tail_call):
+	# The JIT redirects this call to the generated single-item routine.
+	bl	DECL(randomx_calc_dataset_item_aarch64)
+
+randomx_init_dataset_aarch64_pair_done:
+	ldr	x30, [sp, 80]
+	ldp	x27, x28, [sp, 64]
+	ldp	x25, x26, [sp, 48]
+	ldp	x23, x24, [sp, 32]
+	ldp	x21, x22, [sp, 16]
+	ldp	x19, x20, [sp], 96
+	ret
+
+# Two independent dataset items. x18 remains reserved by the platform ABI.
+# x8, x9 and x19 keep the caller's arguments while the two items are calculated.
+randomx_calc_dataset_pair_aarch64:
+	mov	x8, x0
+	mov	x9, x1
+	mov	x19, x2
+	mov	x10, x2
+	add	x25, x2, 1
+	adr	x11, superscalarPairConstants
+	ldp	x12, x13, [x11]
+	madd	x0, x10, x12, x12
+	madd	x14, x25, x12, x12
+	eor	x1, x0, x13
+	eor	x15, x14, x13
+	ldp	x12, x13, [x11, 16]
+	eor	x2, x0, x12
+	eor	x16, x14, x12
+	eor	x3, x0, x13
+	eor	x17, x14, x13
+	ldp	x12, x13, [x11, 32]
+	eor	x4, x0, x12
+	eor	x21, x14, x12
+	eor	x5, x0, x13
+	eor	x22, x14, x13
+	ldp	x12, x13, [x11, 48]
+	eor	x6, x0, x12
+	eor	x23, x14, x12
+	eor	x7, x0, x13
+	eor	x24, x14, x13
+	b	DECL(randomx_calc_dataset_pair_aarch64_mix)
+
+superscalarPairConstants:
+	.quad 6364136223846793005
+	.quad 9298411001130361340
+	.quad 12065312585734608966
+	.quad 9306329213124626780
+	.quad 5281919268842080866
+	.quad 10536153434571861004
+	.quad 3398623926847679864
+	.quad 9549104520008361294
+
+DECL(randomx_calc_dataset_pair_aarch64_mix):
+	ldp	x12, x13, [x11]
+	ldp	x27, x28, [x26]
+	eor	x0, x0, x12
+	eor	x14, x14, x27
+	eor	x1, x1, x13
+	eor	x15, x15, x28
+	ldp	x12, x13, [x11, 16]
+	ldp	x27, x28, [x26, 16]
+	eor	x2, x2, x12
+	eor	x16, x16, x27
+	eor	x3, x3, x13
+	eor	x17, x17, x28
+	ldp	x12, x13, [x11, 32]
+	ldp	x27, x28, [x26, 32]
+	eor	x4, x4, x12
+	eor	x21, x21, x27
+	eor	x5, x5, x13
+	eor	x22, x22, x28
+	ldp	x12, x13, [x11, 48]
+	ldp	x27, x28, [x26, 48]
+	eor	x6, x6, x12
+	eor	x23, x23, x27
+	eor	x7, x7, x13
+	eor	x24, x24, x28
+
+DECL(randomx_calc_dataset_pair_aarch64_store):
+	stp	x0, x1, [x9]
+	stp	x14, x15, [x9, 64]
+	stp	x2, x3, [x9, 16]
+	stp	x16, x17, [x9, 80]
+	stp	x4, x5, [x9, 32]
+	stp	x21, x22, [x9, 96]
+	stp	x6, x7, [x9, 48]
+	stp	x23, x24, [x9, 112]
+	mov	x0, x8
+	mov	x1, x9
+	mov	x2, x19
+	ret
+
+DECL(randomx_calc_dataset_pair_aarch64_end):
 
 #if defined(__ELF__)
 .section .note.GNU-stack,"",%progbits

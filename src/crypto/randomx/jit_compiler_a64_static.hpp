@@ -57,4 +57,9 @@ extern "C" {
 	void randomx_calc_dataset_item_aarch64_mix();
 	void randomx_calc_dataset_item_aarch64_store_result();
 	void randomx_calc_dataset_item_aarch64_end();
+	void randomx_init_dataset_aarch64_pair();
+	void randomx_init_dataset_aarch64_pair_tail_call();
+	void randomx_calc_dataset_pair_aarch64_mix();
+	void randomx_calc_dataset_pair_aarch64_store();
+	void randomx_calc_dataset_pair_aarch64_end();
 }
