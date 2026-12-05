@@ -349,35 +349,60 @@ namespace randomx {
 		prefetch_data(RandomX_CurrentConfig);
 	}
 
-	static void setDatasetPrefetch(uint8_t* code, uint32_t size, int hint)
+	static void setDatasetPrefetch(uint8_t* code, uint32_t size, uint32_t mode)
 	{
-		constexpr uint8_t kPrefetchOpcode  = 0x0F;
-		constexpr uint8_t kPrefetchOpcode2 = 0x18;
-		constexpr uint8_t kPrefetchHints[2] = { 0x04, 0x0C }; // prefetchnta, prefetcht0
+		// `prefetchnta byte ptr [rdi+rdx]` from asm/program_read_dataset.inc.
+		// The whole 4-byte instruction is replaced, so every mode has the same cost.
+		constexpr uint32_t kOffset = 27;
 
-		for (uint32_t i = 0; i + 2 < size; ++i) {
-			if (code[i] == kPrefetchOpcode && code[i + 1] == kPrefetchOpcode2) {
-				code[i + 2] = kPrefetchHints[hint & 1];
-				break;
-			}
-		}
-	}
-
-	void JitCompilerX86::initDatasetPrefetch(RandomX_ConfigurationBase& config, int hint)
-	{
-		if (static_cast<size_t>(readDatasetSize) > RandomX_ConfigurationBase::kDatasetReadCodeSize ||
-			static_cast<size_t>(readDatasetV2Size) > RandomX_ConfigurationBase::kDatasetReadCodeSize) {
+		// Keep the original instruction if the code layout does not match.
+		if (size < kOffset + 4 || code[kOffset] != 0x0F || code[kOffset + 1] != 0x18) {
 			return;
 		}
 
-		config.codeReadDatasetTweakedSize = readDatasetSize;
-		memcpy(config.codeReadDatasetTweaked, codeReadDataset, readDatasetSize);
+		uint32_t instruction;
+		switch (mode)
+		{
+		case 0:
+			instruction = 0x00401F0FUL; // 4-byte nop
+			break;
 
-		config.codeReadDatasetV2TweakedSize = readDatasetV2Size;
-		memcpy(config.codeReadDatasetV2Tweaked, codeReadDatasetV2, readDatasetV2Size);
+		case 1:
+			instruction = 0x170C180FUL; // prefetcht0 byte ptr [rdi+rdx]
+			break;
 
-		setDatasetPrefetch(config.codeReadDatasetTweaked, config.codeReadDatasetTweakedSize, hint);
-		setDatasetPrefetch(config.codeReadDatasetV2Tweaked, config.codeReadDatasetV2TweakedSize, hint);
+		case 3:
+			instruction = 0x17148B48UL; // mov rdx, qword ptr [rdi+rdx]
+			break;
+
+		case 2:
+		default:
+			instruction = 0x1704180FUL; // prefetchnta byte ptr [rdi+rdx]
+			break;
+		}
+
+		*(uint32_t*)(code + kOffset) = instruction;
+	}
+
+	void JitCompilerX86::applyDatasetPrefetch(RandomX_ConfigurationBase& config, uint32_t mode)
+	{
+		if (static_cast<size_t>(readDatasetSize) <= RandomX_ConfigurationBase::kDatasetReadCodeSize) {
+			config.codeReadDatasetTweakedSize = readDatasetSize;
+			memcpy(config.codeReadDatasetTweaked, codeReadDataset, readDatasetSize);
+			setDatasetPrefetch(config.codeReadDatasetTweaked, config.codeReadDatasetTweakedSize, mode);
+		}
+		else {
+			config.codeReadDatasetTweakedSize = 0;
+		}
+
+		if (static_cast<size_t>(readDatasetV2Size) <= RandomX_ConfigurationBase::kDatasetReadCodeSize) {
+			config.codeReadDatasetV2TweakedSize = readDatasetV2Size;
+			memcpy(config.codeReadDatasetV2Tweaked, codeReadDatasetV2, readDatasetV2Size);
+			setDatasetPrefetch(config.codeReadDatasetV2Tweaked, config.codeReadDatasetV2TweakedSize, mode);
+		}
+		else {
+			config.codeReadDatasetV2TweakedSize = 0;
+		}
 	}
 
 	void JitCompilerX86::generateProgram(Program& prog, ProgramConfiguration& pcfg, uint32_t flags) {
@@ -392,10 +417,20 @@ namespace randomx {
 		generateProgramPrologue(prog, pcfg);
 
 		if (RandomX_CurrentConfig.Tweak_V2_PREFETCH) {
-			emit(RandomX_CurrentConfig.codeReadDatasetV2Tweaked, RandomX_CurrentConfig.codeReadDatasetV2TweakedSize, code, codePos);
+			if (RandomX_CurrentConfig.codeReadDatasetV2TweakedSize) {
+				emit(RandomX_CurrentConfig.codeReadDatasetV2Tweaked, RandomX_CurrentConfig.codeReadDatasetV2TweakedSize, code, codePos);
+			}
+			else {
+				emit(codeReadDatasetV2, readDatasetV2Size, code, codePos);
+			}
 		}
 		else {
-			emit(RandomX_CurrentConfig.codeReadDatasetTweaked, RandomX_CurrentConfig.codeReadDatasetTweakedSize, code, codePos);
+			if (RandomX_CurrentConfig.codeReadDatasetTweakedSize) {
+				emit(RandomX_CurrentConfig.codeReadDatasetTweaked, RandomX_CurrentConfig.codeReadDatasetTweakedSize, code, codePos);
+			}
+			else {
+				emit(codeReadDataset, readDatasetSize, code, codePos);
+			}
 		}
 
 		generateProgramEpilogue(prog, pcfg);

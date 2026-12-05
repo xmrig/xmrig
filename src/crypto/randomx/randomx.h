@@ -134,6 +134,7 @@ struct RandomX_ConfigurationBase
 	uint8_t codePrefetchScratchpadTweaked[28];
 	uint32_t codePrefetchScratchpadTweakedSize;
 
+	// Copies of the dataset read code, the prefetch instruction is patched in Apply().
 	static constexpr size_t kDatasetReadCodeSize = 128;
 	uint8_t codeReadDatasetTweaked[kDatasetReadCodeSize];
 	uint32_t codeReadDatasetTweakedSize;

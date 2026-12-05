@@ -56,7 +56,7 @@ namespace randomx {
 		void prepare();
 		void generateProgram(Program&, ProgramConfiguration&, uint32_t);
 		void generateProgramLight(Program&, ProgramConfiguration&, uint32_t, uint32_t);
-		static void initDatasetPrefetch(RandomX_ConfigurationBase& config, int hint);
+		static void applyDatasetPrefetch(RandomX_ConfigurationBase& config, uint32_t mode);
 		template<size_t N>
 		void generateSuperscalarHash(SuperscalarProgram (&programs)[N]);
 		void generateDatasetInitCode();

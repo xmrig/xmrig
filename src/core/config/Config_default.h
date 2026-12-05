@@ -54,7 +54,7 @@ R"===(
         "cache_qos": false,
         "numa": true,
         "scratchpad_prefetch_mode": 1,
-        "dataset_prefetch_mode": 0
+        "dataset_prefetch_mode": 2
     },
     "cpu": {
         "enabled": true,

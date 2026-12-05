@@ -53,9 +53,10 @@ public:
     };
 
     enum DatasetPrefetchMode : uint32_t {
-        DatasetPrefetchAuto,
-        DatasetPrefetchNTA,
+        DatasetPrefetchOff,
         DatasetPrefetchT0,
+        DatasetPrefetchNTA,
+        DatasetPrefetchMov,
         DatasetPrefetchMax,
     };
 
@@ -123,7 +124,7 @@ private:
     Mode m_mode           = AutoMode;
 
     ScratchpadPrefetchMode m_scratchpadPrefetchMode = ScratchpadPrefetchT0;
-    DatasetPrefetchMode m_datasetPrefetchMode       = DatasetPrefetchAuto;
+    DatasetPrefetchMode m_datasetPrefetchMode       = DatasetPrefetchNTA;
 
 #   ifdef XMRIG_FEATURE_HWLOC
     bool m_numa           = true;
