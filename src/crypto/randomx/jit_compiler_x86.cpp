@@ -349,6 +349,37 @@ namespace randomx {
 		prefetch_data(RandomX_CurrentConfig);
 	}
 
+	static void setDatasetPrefetch(uint8_t* code, uint32_t size, int hint)
+	{
+		constexpr uint8_t kPrefetchOpcode  = 0x0F;
+		constexpr uint8_t kPrefetchOpcode2 = 0x18;
+		constexpr uint8_t kPrefetchHints[2] = { 0x04, 0x0C }; // prefetchnta, prefetcht0
+
+		for (uint32_t i = 0; i + 2 < size; ++i) {
+			if (code[i] == kPrefetchOpcode && code[i + 1] == kPrefetchOpcode2) {
+				code[i + 2] = kPrefetchHints[hint & 1];
+				break;
+			}
+		}
+	}
+
+	void JitCompilerX86::initDatasetPrefetch(RandomX_ConfigurationBase& config, int hint)
+	{
+		if (static_cast<size_t>(readDatasetSize) > RandomX_ConfigurationBase::kDatasetReadCodeSize ||
+			static_cast<size_t>(readDatasetV2Size) > RandomX_ConfigurationBase::kDatasetReadCodeSize) {
+			return;
+		}
+
+		config.codeReadDatasetTweakedSize = readDatasetSize;
+		memcpy(config.codeReadDatasetTweaked, codeReadDataset, readDatasetSize);
+
+		config.codeReadDatasetV2TweakedSize = readDatasetV2Size;
+		memcpy(config.codeReadDatasetV2Tweaked, codeReadDatasetV2, readDatasetV2Size);
+
+		setDatasetPrefetch(config.codeReadDatasetTweaked, config.codeReadDatasetTweakedSize, hint);
+		setDatasetPrefetch(config.codeReadDatasetV2Tweaked, config.codeReadDatasetV2TweakedSize, hint);
+	}
+
 	void JitCompilerX86::generateProgram(Program& prog, ProgramConfiguration& pcfg, uint32_t flags) {
 		PROFILE_SCOPE(RandomX_JIT_compile);
 
@@ -361,10 +392,10 @@ namespace randomx {
 		generateProgramPrologue(prog, pcfg);
 
 		if (RandomX_CurrentConfig.Tweak_V2_PREFETCH) {
-			emit(codeReadDatasetV2, readDatasetV2Size, code, codePos);
+			emit(RandomX_CurrentConfig.codeReadDatasetV2Tweaked, RandomX_CurrentConfig.codeReadDatasetV2TweakedSize, code, codePos);
 		}
 		else {
-			emit(codeReadDataset, readDatasetSize, code, codePos);
+			emit(RandomX_CurrentConfig.codeReadDatasetTweaked, RandomX_CurrentConfig.codeReadDatasetTweakedSize, code, codePos);
 		}
 
 		generateProgramEpilogue(prog, pcfg);

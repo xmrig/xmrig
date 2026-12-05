@@ -52,6 +52,34 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "crypto/rx/Profiler.h"
 #include "base/net/stratum/Job.h"
 
+
+constexpr int kDatasetPrefetchAuto = 0;
+constexpr int kDatasetPrefetchNTA  = 1;
+constexpr int kDatasetPrefetchT0   = 2;
+
+static int datasetPrefetchMode = kDatasetPrefetchAuto;
+
+
+static int autoDatasetPrefetchMode()
+{
+	const auto info = xmrig::Cpu::info();
+	if (info->vendor() != xmrig::ICpuInfo::VENDOR_INTEL) {
+		return kDatasetPrefetchNTA;
+	}
+
+	const size_t cores = info->cores();
+	const size_t l3    = info->L3();
+	if (cores == 0 || l3 == 0) {
+		return kDatasetPrefetchT0;
+	}
+
+	// prefetcht0 only pays off when the per-core scratchpad working set
+	// (2 MiB per core) does not fit comfortably in L3.
+	constexpr size_t scratchpad = 2 * 1024 * 1024;
+	return (l3 * 5 < cores * scratchpad * 6) ? kDatasetPrefetchT0 : kDatasetPrefetchNTA;
+}
+
+
 RandomX_ConfigurationMoneroV2::RandomX_ConfigurationMoneroV2()
 {
 	ProgramSize = 384;
@@ -218,6 +246,11 @@ void randomx_set_scratchpad_prefetch_mode(int mode)
 	scratchpadPrefetchMode = mode;
 }
 
+void randomx_set_dataset_prefetch_mode(int mode)
+{
+	datasetPrefetchMode = mode;
+}
+
 void RandomX_ConfigurationBase::Apply()
 {
 	const uint32_t ScratchpadL1Mask_Calculated = (ScratchpadL1_Size / sizeof(uint64_t) - 1) * 8;
@@ -243,6 +276,13 @@ void RandomX_ConfigurationBase::Apply()
 
 	*(uint32_t*)(codePrefetchScratchpadTweaked + (hasBMI2 ? 7 : 4)) = ScratchpadL3Mask64_Calculated;
 	*(uint32_t*)(codePrefetchScratchpadTweaked + (hasBMI2 ? 17 : 18)) = ScratchpadL3Mask64_Calculated;
+
+	int hint = datasetPrefetchMode;
+	if (hint == kDatasetPrefetchAuto) {
+		hint = autoDatasetPrefetchMode();
+	}
+
+	randomx::JitCompilerX86::initDatasetPrefetch(*this, hint - kDatasetPrefetchNTA);
 
 	// Apply scratchpad prefetch mode
 	{

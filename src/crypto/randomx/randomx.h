@@ -134,6 +134,12 @@ struct RandomX_ConfigurationBase
 	uint8_t codePrefetchScratchpadTweaked[28];
 	uint32_t codePrefetchScratchpadTweakedSize;
 
+	static constexpr size_t kDatasetReadCodeSize = 128;
+	uint8_t codeReadDatasetTweaked[kDatasetReadCodeSize];
+	uint32_t codeReadDatasetTweakedSize;
+	uint8_t codeReadDatasetV2Tweaked[kDatasetReadCodeSize];
+	uint32_t codeReadDatasetV2TweakedSize;
+
 	uint32_t AddressMask_Calculated[4];
 	uint32_t ScratchpadL3Mask_Calculated;
 	uint32_t ScratchpadL3Mask64_Calculated;
@@ -175,6 +181,7 @@ void randomx_apply_config(const T& config)
 }
 
 void randomx_set_scratchpad_prefetch_mode(int mode);
+void randomx_set_dataset_prefetch_mode(int mode);
 void randomx_set_huge_pages_jit(bool hugePages);
 void randomx_set_optimized_dataset_init(int value);
 
