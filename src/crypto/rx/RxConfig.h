@@ -52,7 +52,16 @@ public:
         ScratchpadPrefetchMax,
     };
 
+    enum DatasetPrefetchMode : uint32_t {
+        DatasetPrefetchOff,
+        DatasetPrefetchT0,
+        DatasetPrefetchNTA,
+        DatasetPrefetchMov,
+        DatasetPrefetchMax,
+    };
+
     static const char *kCacheQoS;
+    static const char *kDatasetPrefetchMode;
     static const char *kField;
     static const char *kInit;
     static const char *kInitAVX2;
@@ -86,6 +95,7 @@ public:
     inline Mode mode() const            { return m_mode; }
 
     inline ScratchpadPrefetchMode scratchpadPrefetchMode() const { return m_scratchpadPrefetchMode; }
+    inline DatasetPrefetchMode datasetPrefetchMode() const       { return m_datasetPrefetchMode; }
 
 #   ifdef XMRIG_FEATURE_MSR
     const char *msrPresetName() const;
@@ -114,6 +124,7 @@ private:
     Mode m_mode           = AutoMode;
 
     ScratchpadPrefetchMode m_scratchpadPrefetchMode = ScratchpadPrefetchT0;
+    DatasetPrefetchMode m_datasetPrefetchMode       = DatasetPrefetchNTA;
 
 #   ifdef XMRIG_FEATURE_HWLOC
     bool m_numa           = true;

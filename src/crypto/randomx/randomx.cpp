@@ -52,6 +52,18 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "crypto/rx/Profiler.h"
 #include "base/net/stratum/Job.h"
 
+
+// Values shared with the config parser, mirrors cpu.scratchpad_prefetch_mode.
+constexpr int kDatasetPrefetchOff = 0;
+constexpr int kDatasetPrefetchT0  = 1;
+constexpr int kDatasetPrefetchNTA = 2;
+constexpr int kDatasetPrefetchMov = 3;
+
+// prefetchnta is the current behaviour and the default, it is never changed
+// unless the user explicitly selects another instruction.
+static int datasetPrefetchMode = kDatasetPrefetchNTA;
+
+
 RandomX_ConfigurationMoneroV2::RandomX_ConfigurationMoneroV2()
 {
 	ProgramSize = 384;
@@ -165,6 +177,8 @@ RandomX_ConfigurationBase::RandomX_ConfigurationBase()
 	, Tweak_V2_AES(0)
 	, Tweak_V2_PREFETCH(0)
 	, Tweak_V2_COMMITMENT(0)
+	, codeReadDatasetTweakedSize(0)
+	, codeReadDatasetV2TweakedSize(0)
 {
 	fillAes4Rx4_Key[0] = rx_set_int_vec_i128(0x99e5d23f, 0x2f546d2b, 0xd1833ddb, 0x6421aadd);
 	fillAes4Rx4_Key[1] = rx_set_int_vec_i128(0xa5dfcde5, 0x06f79d53, 0xb6913f55, 0xb20e3450);
@@ -218,6 +232,22 @@ void randomx_set_scratchpad_prefetch_mode(int mode)
 	scratchpadPrefetchMode = mode;
 }
 
+void randomx_set_dataset_prefetch_mode(int mode)
+{
+	switch (mode)
+	{
+	case kDatasetPrefetchOff:
+	case kDatasetPrefetchT0:
+	case kDatasetPrefetchNTA:
+	case kDatasetPrefetchMov:
+		datasetPrefetchMode = mode;
+		break;
+
+	default:
+		break;
+	}
+}
+
 void RandomX_ConfigurationBase::Apply()
 {
 	const uint32_t ScratchpadL1Mask_Calculated = (ScratchpadL1_Size / sizeof(uint64_t) - 1) * 8;
@@ -243,6 +273,8 @@ void RandomX_ConfigurationBase::Apply()
 
 	*(uint32_t*)(codePrefetchScratchpadTweaked + (hasBMI2 ? 7 : 4)) = ScratchpadL3Mask64_Calculated;
 	*(uint32_t*)(codePrefetchScratchpadTweaked + (hasBMI2 ? 17 : 18)) = ScratchpadL3Mask64_Calculated;
+
+	randomx::JitCompilerX86::applyDatasetPrefetch(*this, datasetPrefetchMode);
 
 	// Apply scratchpad prefetch mode
 	{

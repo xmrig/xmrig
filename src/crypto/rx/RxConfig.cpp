@@ -44,6 +44,7 @@ const char *RxConfig::kOneGbPages               = "1gb-pages";
 const char *RxConfig::kRdmsr                    = "rdmsr";
 const char *RxConfig::kWrmsr                    = "wrmsr";
 const char *RxConfig::kScratchpadPrefetchMode   = "scratchpad_prefetch_mode";
+const char *RxConfig::kDatasetPrefetchMode      = "dataset_prefetch_mode";
 const char *RxConfig::kCacheQoS                 = "cache_qos";
 
 #ifdef XMRIG_FEATURE_HWLOC
@@ -122,6 +123,11 @@ bool xmrig::RxConfig::read(const rapidjson::Value &value)
             m_scratchpadPrefetchMode = static_cast<ScratchpadPrefetchMode>(mode);
         }
 
+        const auto datasetMode = static_cast<uint32_t>(Json::getInt(value, kDatasetPrefetchMode, static_cast<int>(m_datasetPrefetchMode)));
+        if (datasetMode < DatasetPrefetchMax) {
+            m_datasetPrefetchMode = static_cast<DatasetPrefetchMode>(datasetMode);
+        }
+
         return true;
     }
 
@@ -177,6 +183,7 @@ rapidjson::Value xmrig::RxConfig::toJSON(rapidjson::Document &doc) const
 #   endif
 
     obj.AddMember(StringRef(kScratchpadPrefetchMode), static_cast<int>(m_scratchpadPrefetchMode), allocator);
+    obj.AddMember(StringRef(kDatasetPrefetchMode), static_cast<int>(m_datasetPrefetchMode), allocator);
 
     return obj;
 }

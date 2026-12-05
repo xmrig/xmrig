@@ -35,6 +35,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 #include "crypto/randomx/common.hpp"
 
+struct RandomX_ConfigurationBase;
+
 namespace randomx {
 
 	class Program;
@@ -54,6 +56,7 @@ namespace randomx {
 		void prepare();
 		void generateProgram(Program&, ProgramConfiguration&, uint32_t);
 		void generateProgramLight(Program&, ProgramConfiguration&, uint32_t, uint32_t);
+		static void applyDatasetPrefetch(RandomX_ConfigurationBase& config, uint32_t mode);
 		template<size_t N>
 		void generateSuperscalarHash(SuperscalarProgram (&programs)[N]);
 		void generateDatasetInitCode();

@@ -349,6 +349,62 @@ namespace randomx {
 		prefetch_data(RandomX_CurrentConfig);
 	}
 
+	static void setDatasetPrefetch(uint8_t* code, uint32_t size, uint32_t mode)
+	{
+		// `prefetchnta byte ptr [rdi+rdx]` from asm/program_read_dataset.inc.
+		// The whole 4-byte instruction is replaced, so every mode has the same cost.
+		constexpr uint32_t kOffset = 27;
+
+		// Keep the original instruction if the code layout does not match.
+		if (size < kOffset + 4 || code[kOffset] != 0x0F || code[kOffset + 1] != 0x18) {
+			return;
+		}
+
+		uint32_t instruction;
+		switch (mode)
+		{
+		case 0:
+			instruction = 0x00401F0FUL; // 4-byte nop
+			break;
+
+		case 1:
+			instruction = 0x170C180FUL; // prefetcht0 byte ptr [rdi+rdx]
+			break;
+
+		case 3:
+			instruction = 0x17148B48UL; // mov rdx, qword ptr [rdi+rdx]
+			break;
+
+		case 2:
+		default:
+			instruction = 0x1704180FUL; // prefetchnta byte ptr [rdi+rdx]
+			break;
+		}
+
+		*(uint32_t*)(code + kOffset) = instruction;
+	}
+
+	void JitCompilerX86::applyDatasetPrefetch(RandomX_ConfigurationBase& config, uint32_t mode)
+	{
+		if (static_cast<size_t>(readDatasetSize) <= RandomX_ConfigurationBase::kDatasetReadCodeSize) {
+			config.codeReadDatasetTweakedSize = readDatasetSize;
+			memcpy(config.codeReadDatasetTweaked, codeReadDataset, readDatasetSize);
+			setDatasetPrefetch(config.codeReadDatasetTweaked, config.codeReadDatasetTweakedSize, mode);
+		}
+		else {
+			config.codeReadDatasetTweakedSize = 0;
+		}
+
+		if (static_cast<size_t>(readDatasetV2Size) <= RandomX_ConfigurationBase::kDatasetReadCodeSize) {
+			config.codeReadDatasetV2TweakedSize = readDatasetV2Size;
+			memcpy(config.codeReadDatasetV2Tweaked, codeReadDatasetV2, readDatasetV2Size);
+			setDatasetPrefetch(config.codeReadDatasetV2Tweaked, config.codeReadDatasetV2TweakedSize, mode);
+		}
+		else {
+			config.codeReadDatasetV2TweakedSize = 0;
+		}
+	}
+
 	void JitCompilerX86::generateProgram(Program& prog, ProgramConfiguration& pcfg, uint32_t flags) {
 		PROFILE_SCOPE(RandomX_JIT_compile);
 
@@ -361,10 +417,20 @@ namespace randomx {
 		generateProgramPrologue(prog, pcfg);
 
 		if (RandomX_CurrentConfig.Tweak_V2_PREFETCH) {
-			emit(codeReadDatasetV2, readDatasetV2Size, code, codePos);
+			if (RandomX_CurrentConfig.codeReadDatasetV2TweakedSize) {
+				emit(RandomX_CurrentConfig.codeReadDatasetV2Tweaked, RandomX_CurrentConfig.codeReadDatasetV2TweakedSize, code, codePos);
+			}
+			else {
+				emit(codeReadDatasetV2, readDatasetV2Size, code, codePos);
+			}
 		}
 		else {
-			emit(codeReadDataset, readDatasetSize, code, codePos);
+			if (RandomX_CurrentConfig.codeReadDatasetTweakedSize) {
+				emit(RandomX_CurrentConfig.codeReadDatasetTweaked, RandomX_CurrentConfig.codeReadDatasetTweakedSize, code, codePos);
+			}
+			else {
+				emit(codeReadDataset, readDatasetSize, code, codePos);
+			}
 		}
 
 		generateProgramEpilogue(prog, pcfg);
