@@ -847,48 +847,68 @@ namespace randomx {
 		}*/
 	}
 
-	void executeSuperscalar(int_reg_t(&r)[8], SuperscalarProgram& prog) {
+	template<size_t N>
+	void executeSuperscalar(int_reg_t (&r)[RegistersCount][N], SuperscalarProgram& prog) {
 		for (unsigned j = 0; j < prog.getSize(); ++j) {
-			Instruction& instr = prog(j);
+			const Instruction& instr = prog(j);
+			auto& dst = r[instr.dst];
+			const auto& src = r[instr.src];
+
 			switch ((SuperscalarInstructionType)instr.opcode)
 			{
 			case SuperscalarInstructionType::ISUB_R:
-				r[instr.dst] -= r[instr.src];
+				for (size_t i = 0; i < N; ++i)
+					dst[i] -= src[i];
 				break;
 			case SuperscalarInstructionType::IXOR_R:
-				r[instr.dst] ^= r[instr.src];
+				for (size_t i = 0; i < N; ++i)
+					dst[i] ^= src[i];
 				break;
 			case SuperscalarInstructionType::IADD_RS:
-				r[instr.dst] += r[instr.src] << instr.getModShift();
+				for (size_t i = 0; i < N; ++i)
+					dst[i] += src[i] << instr.getModShift();
 				break;
 			case SuperscalarInstructionType::IMUL_R:
-				r[instr.dst] *= r[instr.src];
+				for (size_t i = 0; i < N; ++i)
+					dst[i] *= src[i];
 				break;
 			case SuperscalarInstructionType::IROR_C:
-				r[instr.dst] = rotr64(r[instr.dst], instr.getImm32());
+				for (auto& value : dst)
+					value = rotr64(value, instr.getImm32());
 				break;
 			case SuperscalarInstructionType::IADD_C7:
 			case SuperscalarInstructionType::IADD_C8:
 			case SuperscalarInstructionType::IADD_C9:
-				r[instr.dst] += signExtend2sCompl(instr.getImm32());
+				for (auto& value : dst)
+					value += signExtend2sCompl(instr.getImm32());
 				break;
 			case SuperscalarInstructionType::IXOR_C7:
 			case SuperscalarInstructionType::IXOR_C8:
 			case SuperscalarInstructionType::IXOR_C9:
-				r[instr.dst] ^= signExtend2sCompl(instr.getImm32());
+				for (auto& value : dst)
+					value ^= signExtend2sCompl(instr.getImm32());
 				break;
 			case SuperscalarInstructionType::IMULH_R:
-				r[instr.dst] = mulh(r[instr.dst], r[instr.src]);
+				for (size_t i = 0; i < N; ++i)
+					dst[i] = mulh(dst[i], src[i]);
 				break;
 			case SuperscalarInstructionType::ISMULH_R:
-				r[instr.dst] = smulh(r[instr.dst], r[instr.src]);
+				for (size_t i = 0; i < N; ++i)
+					dst[i] = smulh(dst[i], src[i]);
 				break;
 			case SuperscalarInstructionType::IMUL_RCP:
-				r[instr.dst] *= randomx_reciprocal(instr.getImm32());
+				{
+					const uint64_t reciprocal = randomx_reciprocal(instr.getImm32());
+					for (auto& value : dst)
+						value *= reciprocal;
+				}
 				break;
 			default:
 				UNREACHABLE;
 			}
 		}
 	}
+
+	template void executeSuperscalar(int_reg_t (&)[RegistersCount][1], SuperscalarProgram&);
+	template void executeSuperscalar(int_reg_t (&)[RegistersCount][SuperscalarBatchSize], SuperscalarProgram&);
 }

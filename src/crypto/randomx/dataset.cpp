@@ -131,36 +131,59 @@ namespace randomx {
 		return memory + (registerValue & mask) * CacheLineSize;
 	}
 
-	void initDatasetItem(randomx_cache* cache, uint8_t* out, uint64_t itemNumber) {
-		int_reg_t rl[8];
-		uint8_t* mixBlock;
-		uint64_t registerValue = itemNumber;
-		rl[0] = (itemNumber + 1) * superscalarMul0;
-		rl[1] = rl[0] ^ superscalarAdd1;
-		rl[2] = rl[0] ^ superscalarAdd2;
-		rl[3] = rl[0] ^ superscalarAdd3;
-		rl[4] = rl[0] ^ superscalarAdd4;
-		rl[5] = rl[0] ^ superscalarAdd5;
-		rl[6] = rl[0] ^ superscalarAdd6;
-		rl[7] = rl[0] ^ superscalarAdd7;
-		for (unsigned i = 0; i < RandomX_CurrentConfig.CacheAccesses; ++i) {
-			mixBlock = getMixBlock(registerValue, cache->memory);
-			rx_prefetch_nta(mixBlock);
-			SuperscalarProgram& prog = cache->programs[i];
-
-			executeSuperscalar(rl, prog);
-
-			for (unsigned q = 0; q < 8; ++q)
-				rl[q] ^= load64_native(mixBlock + 8 * q);
-
-			registerValue = rl[prog.getAddressRegister()];
+	// Independent items run the same program. Keep each register contiguous
+	// across the batch so one instruction dispatch updates all N items.
+	template<size_t N>
+	static void initDatasetItems(randomx_cache* cache, uint8_t* out, uint64_t itemNumber) {
+		int_reg_t registers[RegistersCount][N];
+		for (size_t i = 0; i < N; ++i) {
+			registers[0][i] = (itemNumber + i + 1) * superscalarMul0;
+			registers[1][i] = registers[0][i] ^ superscalarAdd1;
+			registers[2][i] = registers[0][i] ^ superscalarAdd2;
+			registers[3][i] = registers[0][i] ^ superscalarAdd3;
+			registers[4][i] = registers[0][i] ^ superscalarAdd4;
+			registers[5][i] = registers[0][i] ^ superscalarAdd5;
+			registers[6][i] = registers[0][i] ^ superscalarAdd6;
+			registers[7][i] = registers[0][i] ^ superscalarAdd7;
 		}
 
-		memcpy(out, &rl, CacheLineSize);
+		const int_reg_t* addressReg = nullptr;
+		for (unsigned j = 0; j < RandomX_CurrentConfig.CacheAccesses; ++j) {
+			const uint8_t* mixBlocks[N];
+			for (size_t i = 0; i < N; ++i) {
+				mixBlocks[i] = getMixBlock(addressReg ? addressReg[i] : itemNumber + i, cache->memory);
+				rx_prefetch_nta(mixBlocks[i]);
+			}
+
+			SuperscalarProgram& prog = cache->programs[j];
+			executeSuperscalar(registers, prog);
+
+			for (size_t i = 0; i < N; ++i) {
+				for (unsigned q = 0; q < RegistersCount; ++q)
+					registers[q][i] ^= load64_native(mixBlocks[i] + sizeof(int_reg_t) * q);
+			}
+
+			addressReg = registers[prog.getAddressRegister()];
+		}
+
+		for (size_t i = 0; i < N; ++i) {
+			for (unsigned q = 0; q < RegistersCount; ++q)
+				store64_native(out + i * CacheLineSize + sizeof(int_reg_t) * q, registers[q][i]);
+		}
+	}
+
+	void initDatasetItem(randomx_cache* cache, uint8_t* out, uint64_t itemNumber) {
+		initDatasetItems<1>(cache, out, itemNumber);
 	}
 
 	void initDataset(randomx_cache* cache, uint8_t* dataset, uint32_t startItem, uint32_t endItem) {
-		for (uint32_t itemNumber = startItem; itemNumber < endItem; ++itemNumber, dataset += CacheLineSize)
-			initDatasetItem(cache, dataset, itemNumber);
+		while (startItem < endItem && endItem - startItem >= SuperscalarBatchSize) {
+			initDatasetItems<SuperscalarBatchSize>(cache, dataset, startItem);
+			startItem += SuperscalarBatchSize;
+			dataset += SuperscalarBatchSize * CacheLineSize;
+		}
+
+		for (; startItem < endItem; ++startItem, dataset += CacheLineSize)
+			initDatasetItem(cache, dataset, startItem);
 	}
 }

@@ -55,6 +55,11 @@ namespace randomx {
 		INVALID = -1
 	};
 
+	// 8 KiB of register data per batch, independent of the host SIMD width.
+	constexpr size_t SuperscalarBatchSize = 128;
+
 	void generateSuperscalar(SuperscalarProgram& prog, Blake2Generator& gen);
-	void executeSuperscalar(uint64_t(&r)[8], SuperscalarProgram& prog);
+
+	template<size_t N>
+	void executeSuperscalar(int_reg_t (&r)[RegistersCount][N], SuperscalarProgram& prog);
 }
