@@ -131,10 +131,9 @@ namespace randomx {
 		return memory + (registerValue & mask) * CacheLineSize;
 	}
 
-	// Independent items run the same program. Keep each register contiguous
-	// across the batch so one instruction dispatch updates all N items.
 	template<size_t N>
 	static void initDatasetItems(randomx_cache* cache, uint8_t* out, uint64_t itemNumber) {
+		// Keep each register contiguous for the inner loop in executeSuperscalar.
 		int_reg_t registers[RegistersCount][N];
 		for (size_t i = 0; i < N; ++i) {
 			registers[0][i] = (itemNumber + i + 1) * superscalarMul0;
