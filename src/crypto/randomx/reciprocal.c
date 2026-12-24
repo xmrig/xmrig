@@ -57,6 +57,10 @@ uint64_t randomx_reciprocal(uint64_t divisor) {
 	for (uint64_t bit = divisor; bit > 0; bit >>= 1)
 		bsr++;
 
+	// For 32-bit immediates, remainder < divisor so the shifted remainder fits in 64 bits.
+	if (bsr <= 32)
+		return (quotient << bsr) + ((remainder << bsr) / divisor);
+
 	for (unsigned shift = 0; shift < bsr; shift++) {
 		if (remainder >= divisor - remainder) {
 			quotient = quotient * 2 + 1;
