@@ -359,8 +359,10 @@ void hashAndFillAes1Rx4(void *scratchpad, size_t scratchpadSize, void *hash, voi
 					FILL_STATE(0);
 					FILL_STATE(1);
 
+#if !defined(XMRIG_OS_MACOS) || !defined(__aarch64__)
 					rx_prefetch_t0(prefetchPtr);
 					rx_prefetch_t0(prefetchPtr + 64);
+#endif
 
 					scratchpadPtr += 128;
 					prefetchPtr += 128;
