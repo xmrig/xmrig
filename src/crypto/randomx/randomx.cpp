@@ -633,10 +633,19 @@ extern "C" {
 #ifdef XMRIG_ARM64_RX_PAIR
 	bool randomx_prepare_pair(randomx_vm* a, randomx_vm* b) {
 		constexpr uint32_t required = RANDOMX_FLAG_FULL_MEM | RANDOMX_FLAG_JIT | RANDOMX_FLAG_HARD_AES;
-		if (!a || !b || a == b || a->getScratchpad() == b->getScratchpad()
-			|| (a->getFlags() & required) != required || (b->getFlags() & required) != required
-			|| RandomX_CurrentConfig.Tweak_V2_AES || RandomX_CurrentConfig.Tweak_V2_PREFETCH
-			|| RandomX_CurrentConfig.Tweak_V2_CFROUND || RandomX_CurrentConfig.Tweak_V2_COMMITMENT) {
+		if (!a || !b || (a->getFlags() & b->getFlags() & required) != required) {
+			return false;
+		}
+
+		const auto& config = RandomX_CurrentConfig;
+		if (!config.ProgramIterations || !config.ProgramCount || config.Tweak_V2_AES ||
+			config.Tweak_V2_PREFETCH || config.Tweak_V2_CFROUND || config.Tweak_V2_COMMITMENT) {
+			return false;
+		}
+
+		const auto first = reinterpret_cast<uintptr_t>(a->getScratchpad());
+		const auto second = reinterpret_cast<uintptr_t>(b->getScratchpad());
+		if (!first || !second || (first < second ? second - first : first - second) < config.ScratchpadL3_Size) {
 			return false;
 		}
 

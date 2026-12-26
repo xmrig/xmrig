@@ -31,6 +31,10 @@
 #define DECL(x) x
 #endif
 
+#ifdef XMRIG_ARM64_RX_PAIR
+#include "jit_compiler_a64_static.hpp"
+#endif
+
 	.arch armv8-a+crypto
 #if defined(__ELF__)
 	.section .rodata
@@ -78,14 +82,14 @@
 # x0  -> pointer to reg buffer and then literal for IMUL_RCP
 # x1  -> pointer to mem buffer and then to dataset
 # x2  -> pointer to scratchpad
-# x3  -> loop counter
+# x3  -> loop counter or current PairState
 # x4  -> "r0"
 # x5  -> "r1"
 # x6  -> "r2"
 # x7  -> "r3"
 # x8  -> fpcr (reversed bits)
 # x9  -> mx, ma
-# x10 -> spMix1
+# x10 -> spMix1, then the second IMUL_RCP literal in paired mode
 # x11 -> literal for IMUL_RCP
 # x12 -> "r4"
 # x13 -> "r5"
@@ -104,7 +108,7 @@
 # x26 -> literal for IMUL_RCP
 # x27 -> literal for IMUL_RCP
 # x28 -> literal for IMUL_RCP
-# x29 -> literal for IMUL_RCP
+# x29 -> literal for IMUL_RCP or frame pointer in paired mode
 # x30 -> literal for IMUL_RCP
 
 # v0-v15 -> store 32-bit literals
@@ -761,8 +765,7 @@ DECL(randomx_program_aarch64_aes_lut_pointers):
 	.global DECL(randomx_program_aarch64_pair_mask1)
 	.global DECL(randomx_program_aarch64_pair_mask2)
 
-	# x3 points to the active PairState. Run one iteration while the
-	# other lane's dataset and scratchpad reads are in flight.
+	# Switch programs after each iteration to hide dataset latency.
 	.balign 16
 DECL(randomx_program_aarch64_pair):
 	bti	c
@@ -781,9 +784,9 @@ DECL(randomx_program_aarch64_pair):
 
 DECL(randomx_program_aarch64_pair_resume):
 	bti	j
-	ldr	x8, [x3, 288]
-	ldp	x1, x2, [x3, 256]
-	ldp	x9, x10, [x3, 272]
+	ldr	x8, [x3, RX_PAIR_FPCR]
+	ldp	x1, x2, [x3, RX_PAIR_DATASET]
+	ldp	x9, x10, [x3, RX_PAIR_MXMA]
 	ldp	x4, x5, [x3]
 	ldp	x6, x7, [x3, 16]
 	ldp	x12, x13, [x3, 32]
@@ -806,7 +809,7 @@ DECL(randomx_program_aarch64_pair_mask1):
 	add	x16, x16, x2
 	add	x17, x17, x2
 
-	# spMix1 has been consumed. Keep x29 as the frame pointer.
+	# x10 is free once both scratchpad addresses have been calculated.
 	ldp	x10, x30, [x30, -16]
 	rbit	x20, x8
 	msr	fpcr, x20
@@ -827,26 +830,27 @@ DECL(randomx_program_aarch64_pair_mask2):
 	prfm	pldl1keep, [x2, x16]
 	prfm	pldl1keep, [x2, x17]
 
-	ldr	x19, [x3, 296]
+	ldr	x19, [x3, RX_PAIR_REMAINING]
 	stp	x4, x5, [x3, 0]
 	stp	x6, x7, [x3, 16]
 	stp	x12, x13, [x3, 32]
 	stp	x14, x15, [x3, 48]
-	stp	x9, x10, [x3, 272]
+	stp	x9, x10, [x3, RX_PAIR_MXMA]
 	subs	x19, x19, 1
-	stp	x8, x19, [x3, 288]
+	stp	x8, x19, [x3, RX_PAIR_FPCR]
 	beq	L_pair_last
 
-	ldp	x3, x20, [x3, 304]
+	ldp	x3, x20, [x3, RX_PAIR_OTHER]
 	br	x20
 
 L_pair_last:
+	# Only the final F and E values are needed outside the loop.
 	stp	q16, q17, [x3, 64]
 	stp	q18, q19, [x3, 96]
 	stp	q20, q21, [x3, 128]
 	stp	q22, q23, [x3, 160]
-	ldp	x3, x20, [x3, 304]
-	ldr	x19, [x3, 296]
+	ldp	x3, x20, [x3, RX_PAIR_OTHER]
+	ldr	x19, [x3, RX_PAIR_REMAINING]
 	cbz	x19, L_pair_exit
 	br	x20
 

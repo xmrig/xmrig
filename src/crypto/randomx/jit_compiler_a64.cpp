@@ -146,7 +146,8 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 	paired = pair;
 #endif
 
-	uint32_t codePos = MainLoopBegin + 4;
+	const uint32_t maskPos = MainLoopBegin + sizeof(uint32_t);
+	uint32_t codePos = maskPos;
 
 	uint32_t mask = ((RandomX_CurrentConfig.Log2_ScratchpadL3 - 7) << 10);
 	// and w16, w10, ScratchpadL3Mask64
@@ -154,6 +155,15 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 
 	// and w17, w20, ScratchpadL3Mask64
 	emit32(0x121A0000 | 17 | (20 << 5) | mask, code, codePos);
+
+#ifdef XMRIG_ARM64_RX_PAIR
+	if (paired) {
+		const auto start = (uint8_t*)randomx_program_aarch64;
+		const auto size = codePos - maskPos;
+		memcpy(code + ((uint8_t*)randomx_program_aarch64_pair_mask1 - start), code + maskPos, size);
+		memcpy(code + ((uint8_t*)randomx_program_aarch64_pair_mask2 - start), code + maskPos, size);
+	}
+#endif
 
 	codePos = PrologueSize;
 	literalPos = ImulRcpLiteralsEnd;
@@ -194,17 +204,6 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 
 	codePos = ((uint8_t*)randomx_program_aarch64_v2_FE_mix) - ((uint8_t*)randomx_program_aarch64);
 
-#ifdef XMRIG_ARM64_RX_PAIR
-	if (paired) {
-		const auto start = (uint8_t*)randomx_program_aarch64;
-		memcpy(code + ((uint8_t*)randomx_program_aarch64_pair_mask1 - start), code + MainLoopBegin + 4, 8);
-		memcpy(code + ((uint8_t*)randomx_program_aarch64_pair_mask2 - start), code + MainLoopBegin + 4, 8);
-
-		const uint32_t offset = (uint8_t*)randomx_program_aarch64_pair_mix - (uint8_t*)randomx_program_aarch64_v2_FE_mix;
-		emit32(ARMV8A::B | (offset / 4), code, codePos);
-	}
-	else
-#endif
 	// Enable RandomX v2 AES tweak
 	if (RandomX_CurrentConfig.Tweak_V2_AES) {
 		if (flags & RANDOMX_FLAG_HARD_AES) {
@@ -223,8 +222,13 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 		}
 	}
 	else {
-		// Restore the jump to RandomX v1 FE mix code
-		const uint32_t offset = (uint8_t*)randomx_program_aarch64_v1_FE_mix - (uint8_t*)randomx_program_aarch64_v2_FE_mix;
+		auto mix = randomx_program_aarch64_v1_FE_mix;
+#ifdef XMRIG_ARM64_RX_PAIR
+		if (paired) {
+			mix = randomx_program_aarch64_pair_mix;
+		}
+#endif
+		const uint32_t offset = (uint8_t*)mix - (uint8_t*)randomx_program_aarch64_v2_FE_mix;
 		emit32(ARMV8A::B | (offset / 4), code, codePos);
 	}
 
@@ -254,7 +258,9 @@ bool JitCompilerA64::preparePair()
 
 	try {
 		allocate(CodeSize);
+#		ifdef XMRIG_SECURE_JIT
 		enableExecution();
+#		endif
 		return true;
 	}
 	catch (const std::runtime_error&) {
@@ -264,7 +270,9 @@ bool JitCompilerA64::preparePair()
 
 JitCompilerA64::PairFunc JitCompilerA64::getPairFunc(uint8_t*& resume) const
 {
+#	ifdef XMRIG_SECURE_JIT
 	enableExecution();
+#	endif
 
 	const auto start = (uint8_t*)randomx_program_aarch64;
 	resume = code + ((uint8_t*)randomx_program_aarch64_pair_resume - start);
@@ -1107,8 +1115,10 @@ void JitCompilerA64::h_IMUL_RCP(Instruction& instr, uint32_t& codePos)
 
 		uint32_t reg = literal_regs[literal_id];
 #ifdef XMRIG_ARM64_RX_PAIR
-		if (paired && literal_id == 1) {
-			reg = 10 << 16;
+		constexpr uint32_t framePointerReg = 29;
+		constexpr uint32_t spMixReg = 10;
+		if (paired && reg == (framePointerReg << 16)) {
+			reg = spMixReg << 16;
 		}
 #endif
 		// mul dst, dst, literal_reg

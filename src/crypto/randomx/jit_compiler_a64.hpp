@@ -41,8 +41,10 @@ namespace randomx {
 	class Program;
 	struct ProgramConfiguration;
 	class SuperscalarProgram;
-	struct PairState;
 	class Instruction;
+#ifdef XMRIG_ARM64_RX_PAIR
+	struct PairState;
+#endif
 
 	typedef void(JitCompilerA64::*InstructionGeneratorA64)(Instruction&, uint32_t&);
 
@@ -53,12 +55,13 @@ namespace randomx {
 
 		void prepare() {}
 		void generateProgram(Program&, ProgramConfiguration&, uint32_t, bool pair = false);
-#ifdef XMRIG_ARM64_RX_PAIR
+		void generateProgramLight(Program&, ProgramConfiguration&, uint32_t, uint32_t);
+
+#		ifdef XMRIG_ARM64_RX_PAIR
 		using PairFunc = void (*)(PairState*);
 		bool preparePair();
 		PairFunc getPairFunc(uint8_t*& resume) const;
-#endif
-		void generateProgramLight(Program&, ProgramConfiguration&, uint32_t, uint32_t);
+#		endif
 
 		template<size_t N>
 		void generateSuperscalarHash(SuperscalarProgram(&programs)[N]);
@@ -93,9 +96,9 @@ namespace randomx {
 		uint32_t num32bitLiterals = 0;
 		size_t allocatedSize = 0;
 		uint32_t vm_flags = 0;
-#ifdef XMRIG_ARM64_RX_PAIR
+#		ifdef XMRIG_ARM64_RX_PAIR
 		bool paired = false;
-#endif
+#		endif
 
 		size_t generatedProgramEnd = 0;
 		mutable bool initialCacheFlushDone = false;

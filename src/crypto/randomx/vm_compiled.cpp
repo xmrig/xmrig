@@ -88,9 +88,13 @@ namespace randomx {
 		uint8_t* resume;
 	};
 
-	static_assert(offsetof(PairState, dataset) == 256 && offsetof(PairState, mxma) == 272 &&
-		offsetof(PairState, fpcr) == 288 && offsetof(PairState, other) == 304 &&
-		offsetof(PairState, resume) == 312, "Invalid ARM64 pair layout");
+	// LDP and STP access each pair of adjacent fields in a single instruction.
+	static_assert(offsetof(PairState, reg) == 0 && offsetof(PairState, dataset) == RX_PAIR_DATASET &&
+		offsetof(PairState, scratchpad) == RX_PAIR_DATASET + 8, "Invalid ARM64 memory pointers");
+	static_assert(offsetof(PairState, mxma) == RX_PAIR_MXMA && offsetof(PairState, spMix) == RX_PAIR_MXMA + 8 &&
+		offsetof(PairState, fpcr) == RX_PAIR_FPCR && offsetof(PairState, remaining) == RX_PAIR_REMAINING, "Invalid ARM64 iteration state");
+	static_assert(offsetof(PairState, other) == RX_PAIR_OTHER && offsetof(PairState, resume) == RX_PAIR_OTHER + 8,
+		"Invalid ARM64 program pointers");
 
 	template<>
 	void CompiledVm<0>::runPair(CompiledVm& other, uint64_t (&first)[8], uint64_t (&second)[8]) {
@@ -103,7 +107,8 @@ namespace randomx {
 		asm volatile("mrs %0, fpcr\n\trbit %0, %0" : "=r"(fpcr));
 		states[0].fpcr = states[1].fpcr = fpcr;
 
-		const auto prepare = [](CompiledVm& vm, PairState& state, void* seed) {
+		const uint32_t iterations = RandomX_CurrentConfig.ProgramIterations;
+		const auto prepare = [iterations](CompiledVm& vm, PairState& state, void* seed) {
 			vm.compiler.prepare();
 			vm.generateProgram(seed);
 			vm.initialize();
@@ -116,9 +121,10 @@ namespace randomx {
 			state.scratchpad = vm.scratchpad;
 			state.mxma = (uint64_t(vm.mem.ma) << 32) | vm.mem.mx;
 			state.spMix = state.mxma;
-			state.remaining = RandomX_CurrentConfig.ProgramIterations;
+			state.remaining = iterations;
 			rx_prefetch_nta(state.dataset + (vm.mem.ma & CacheLineAlignMask));
 
+			// Each program jumps to the other program's resume address.
 			return vm.compiler.getPairFunc(state.other->resume);
 		};
 
