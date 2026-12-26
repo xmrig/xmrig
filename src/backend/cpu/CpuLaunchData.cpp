@@ -32,7 +32,43 @@
 #include <algorithm>
 
 
-xmrig::CpuLaunchData::CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const std::vector<int64_t>& affinities, bool allowPair) :
+#ifdef XMRIG_ARM64_RX_PAIR
+bool xmrig::RxJobProgress::addWorker(uint64_t sequence)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    if (Nonce::isOutdated(Nonce::CPU, sequence)) {
+        return false;
+    }
+
+    if (m_sequence != sequence) {
+        m_sequence = sequence;
+        m_workers = 0;
+    }
+    else if (!m_workers) {
+        return false;
+    }
+
+    ++m_workers;
+    return true;
+}
+
+
+bool xmrig::RxJobProgress::finishWorker(uint64_t sequence)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    if (m_sequence != sequence || !m_workers) {
+        return false;
+    }
+
+    --m_workers;
+    return m_workers == 0 && !Nonce::isOutdated(Nonce::CPU, sequence);
+}
+#endif
+
+
+xmrig::CpuLaunchData::CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const std::vector<int64_t>& affinities) :
     algorithm(algorithm),
     assembly(config.assembly()),
     hugePages(config.isHugePages()),
@@ -42,7 +78,7 @@ xmrig::CpuLaunchData::CpuLaunchData(const Miner *miner, const Algorithm &algorit
     affinity(thread.affinity()),
     miner(miner),
     threads(threads),
-    intensity(allowPair && thread.intensity() == 2 ? 2 : std::max<uint32_t>(std::min<uint32_t>(thread.intensity(), algorithm.maxIntensity()), algorithm.minIntensity())),
+    intensity(std::max<uint32_t>(std::min<uint32_t>(thread.intensity(), algorithm.maxIntensity()), algorithm.minIntensity())),
     affinities(affinities)
 {
 }
@@ -54,10 +90,9 @@ bool xmrig::CpuLaunchData::isEqual(const CpuLaunchData &other) const
             && assembly         == other.assembly
             && hugePages        == other.hugePages
             && hwAES            == other.hwAES
-            && yield            == other.yield
             && intensity        == other.intensity
 #           ifdef XMRIG_ARM64_RX_PAIR
-            && (intensity != 2 || (algorithm == Algorithm::RX_0) == (other.algorithm == Algorithm::RX_0))
+            && bool(rxJob)      == bool(other.rxJob)
 #           endif
             && priority         == other.priority
             && affinity         == other.affinity

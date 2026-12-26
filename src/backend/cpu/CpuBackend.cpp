@@ -16,6 +16,7 @@
  *   along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include <mutex>
 
 
@@ -36,6 +37,8 @@
 #include "crypto/common/VirtualMemory.h"
 #include "crypto/rx/Rx.h"
 #include "crypto/rx/RxDataset.h"
+
+
 #ifdef XMRIG_ARM64_RX_PAIR
 #   include "crypto/rx/RxCache.h"
 #endif
@@ -65,6 +68,41 @@ extern template class Threads<CpuThreads>;
 
 static const String kType   = "cpu";
 static std::mutex mutex;
+
+
+#ifdef XMRIG_ARM64_RX_PAIR
+static void configureRxPair(const CpuConfig &cpu, const Job &job, std::vector<CpuLaunchData> &threads)
+{
+    // The single-thread benchmark chains each input to the preceding hash.
+    if (job.algorithm() != Algorithm::RX_0 || threads.size() < 2 || job.hasMinerSignature() || job.nonceSize() != sizeof(uint32_t)) {
+        return;
+    }
+
+    const auto profile = cpu.threads().profileName(job.algorithm());
+    if (profile != Algorithm::kRX && profile != Algorithm::kRX_0) {
+        return;
+    }
+
+    const auto &requested = cpu.threads().get(profile).data();
+    if (std::none_of(requested.begin(), requested.end(), [](const CpuThread &t) { return t.intensity() == 2; })) {
+        return;
+    }
+
+    const auto *dataset = Rx::dataset(job, 0);
+    if (!cpu.isHwAES() || !Cpu::info()->hasAES() || !dataset || !dataset->get() || (dataset->cache() && !dataset->cache()->isJIT())) {
+        return;
+    }
+
+    // The worker holding the last nonce range can finish before earlier ranges.
+    const auto progress = std::make_shared<RxJobProgress>();
+    for (size_t i = 0; i < threads.size(); ++i) {
+        threads[i].rxJob = progress;
+        if (requested[i].intensity() == 2) {
+            threads[i].intensity = 2;
+        }
+    }
+}
+#endif
 
 
 struct CpuLaunchStatus
@@ -354,18 +392,11 @@ void xmrig::CpuBackend::setJob(const Job &job)
 
     const auto &cpu = d_ptr->controller->config()->cpu();
 
-    bool allowPair = false;
+    auto threads = cpu.get(d_ptr->controller->miner(), job.algorithm());
 #   ifdef XMRIG_ARM64_RX_PAIR
-    if (job.algorithm() == Algorithm::RX_0 && cpu.isHwAES() && Cpu::info()->hasAES() && !job.hasMinerSignature() && job.nonceSize() == sizeof(uint32_t)) {
-        const auto profile = cpu.threads().profileName(job.algorithm());
-        if (profile == Algorithm::kRX || profile == Algorithm::kRX_0) {
-            const auto dataset = Rx::dataset(job, 0);
-            allowPair = dataset && dataset->get() && (!dataset->cache() || dataset->cache()->isJIT());
-        }
-    }
+    configureRxPair(cpu, job, threads);
 #   endif
 
-    auto threads = cpu.get(d_ptr->controller->miner(), job.algorithm(), allowPair);
     if (!d_ptr->threads.empty() && d_ptr->threads.size() == threads.size() && std::equal(d_ptr->threads.begin(), d_ptr->threads.end(), threads.begin())) {
         return;
     }
