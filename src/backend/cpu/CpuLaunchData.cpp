@@ -32,7 +32,7 @@
 #include <algorithm>
 
 
-xmrig::CpuLaunchData::CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const std::vector<int64_t>& affinities) :
+xmrig::CpuLaunchData::CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const std::vector<int64_t>& affinities, bool allowPair) :
     algorithm(algorithm),
     assembly(config.assembly()),
     hugePages(config.isHugePages()),
@@ -42,7 +42,7 @@ xmrig::CpuLaunchData::CpuLaunchData(const Miner *miner, const Algorithm &algorit
     affinity(thread.affinity()),
     miner(miner),
     threads(threads),
-    intensity(std::max<uint32_t>(std::min<uint32_t>(thread.intensity(), algorithm.maxIntensity()), algorithm.minIntensity())),
+    intensity(allowPair && thread.intensity() == 2 ? 2 : std::max<uint32_t>(std::min<uint32_t>(thread.intensity(), algorithm.maxIntensity()), algorithm.minIntensity())),
     affinities(affinities)
 {
 }
@@ -54,7 +54,11 @@ bool xmrig::CpuLaunchData::isEqual(const CpuLaunchData &other) const
             && assembly         == other.assembly
             && hugePages        == other.hugePages
             && hwAES            == other.hwAES
+            && yield            == other.yield
             && intensity        == other.intensity
+#           ifdef XMRIG_ARM64_RX_PAIR
+            && (intensity != 2 || (algorithm == Algorithm::RX_0) == (other.algorithm == Algorithm::RX_0))
+#           endif
             && priority         == other.priority
             && affinity         == other.affinity
             );

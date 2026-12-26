@@ -99,6 +99,9 @@ private:
 #   ifdef XMRIG_ALGO_RANDOMX
     randomx_vm *m_vm        = nullptr;
     Buffer m_seed;
+#   ifdef XMRIG_ARM64_RX_PAIR
+    randomx_vm *m_vm2       = nullptr;
+#   endif
 #   endif
 
 #   ifdef XMRIG_ALGO_GHOSTRIDER

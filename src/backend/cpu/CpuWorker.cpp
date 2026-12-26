@@ -23,6 +23,10 @@
 
 #include "backend/cpu/Cpu.h"
 #include "backend/cpu/CpuWorker.h"
+#ifdef XMRIG_ARM64_RX_PAIR
+#   include "base/io/log/Log.h"
+#   include "base/io/log/Tags.h"
+#endif
 #include "base/tools/Alignment.h"
 #include "base/tools/Chrono.h"
 #include "core/config/Config.h"
@@ -108,6 +112,9 @@ xmrig::CpuWorker<N>::~CpuWorker()
 {
 #   ifdef XMRIG_ALGO_RANDOMX
     RxVm::destroy(m_vm);
+#   ifdef XMRIG_ARM64_RX_PAIR
+    RxVm::destroy(m_vm2);
+#   endif
 #   endif
 
     CnCtx::release(m_ctx, N);
@@ -134,12 +141,32 @@ void xmrig::CpuWorker<N>::allocateRandomX_VM()
     while (dataset == nullptr) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
 
-        if (Nonce::sequence(Nonce::CPU) == 0) {
+        if (Nonce::isOutdated(Nonce::CPU, m_job.sequence())) {
             return;
         }
 
         dataset = Rx::dataset(m_job.currentJob(), node());
     }
+
+#   ifdef XMRIG_ARM64_RX_PAIR
+    if (N == 2 && m_algorithm == Algorithm::RX_0) {
+        if (m_vm2 && dataset->get()) {
+            randomx_vm_set_dataset(m_vm, dataset->get());
+            randomx_vm_set_dataset(m_vm2, dataset->get());
+            return;
+        }
+
+        RxVm::destroy(m_vm);
+        RxVm::destroy(m_vm2);
+        m_vm = RxVm::create(dataset, m_memory->scratchpad(), false, m_assembly, node());
+        m_vm2 = RxVm::create(dataset, m_memory->scratchpad() + m_algorithm.l3(), false, m_assembly, node());
+        if (!randomx_prepare_pair(m_vm, m_vm2)) {
+            RxVm::destroy(m_vm2);
+            m_vm2 = nullptr;
+        }
+        return;
+    }
+#   endif
 
     if (!m_vm) {
         // Try to allocate scratchpad from dataset's 1 GB huge pages, if normal huge pages are not available
@@ -160,6 +187,11 @@ bool xmrig::CpuWorker<N>::selfTest()
 {
 #   ifdef XMRIG_ALGO_RANDOMX
     if (m_algorithm.family() == Algorithm::RANDOM_X) {
+#       ifdef XMRIG_ARM64_RX_PAIR
+        if (N == 2 && m_algorithm == Algorithm::RX_0) {
+            return m_memory->scratchpad() && m_memory->size() >= 2 * m_algorithm.l3();
+        }
+#       endif
         return N == 1;
     }
 #   endif
@@ -250,12 +282,28 @@ void xmrig::CpuWorker<N>::start()
             if (Nonce::sequence(Nonce::CPU) == 0) {
                 break;
             }
+        }
 
-            consumeJob();
+        const auto sequence = Nonce::sequence(Nonce::CPU);
+        if (!sequence || Nonce::isPaused()) {
+            continue;
+        }
+
+        consumeJob();
+        if (Nonce::isOutdated(Nonce::CPU, sequence)) {
+            continue;
         }
 
 #       ifdef XMRIG_ALGO_RANDOMX
         bool first = true;
+#       ifdef XMRIG_ARM64_RX_PAIR
+        if (N == 2 && m_algorithm == Algorithm::RX_0 && !m_vm) {
+            LOG_ERR("%s " RED_BOLD("failed to create RandomX VM"), Tags::cpu());
+            return;
+        }
+        alignas(64) uint64_t pairHash[2][8];
+        bool lastPair = false;
+#       endif
         alignas(64) uint64_t tempHash[8] = {};
 
         size_t prev_job_size = 0;
@@ -293,6 +341,37 @@ void xmrig::CpuWorker<N>::start()
 
 #           ifdef XMRIG_ALGO_RANDOMX
             uint8_t* miner_signature_ptr = m_job.blob() + m_job.nonceOffset() + m_job.nonceSize();
+#           ifdef XMRIG_ARM64_RX_PAIR
+            if (N == 2 && job.algorithm() == Algorithm::RX_0) {
+                if (!m_job.isReserved()) {
+                    if (!Nonce::isOutdated(Nonce::CPU, m_job.sequence())) {
+                        JobResults::done(job);
+                    }
+                    while (!Nonce::isOutdated(Nonce::CPU, m_job.sequence())) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    }
+                    break;
+                }
+
+                if (m_vm2) {
+                    if (first) {
+                        first = false;
+                        randomx_calculate_hash_first(m_vm, pairHash[0], m_job.blob(), job.size());
+                        randomx_calculate_hash_first(m_vm2, pairHash[1], m_job.blob() + job.size(), job.size());
+                    }
+
+                    // Both inputs are already initialized even if there is no next range.
+                    lastPair = !nextRound();
+                    randomx_calculate_hash_next_pair(m_vm, m_vm2, pairHash, m_job.blob(), job.size(), m_hash);
+                }
+                else {
+                    randomx_calculate_hash(m_vm, m_job.blob(), job.size(), m_hash);
+                    randomx_calculate_hash(m_vm, m_job.blob() + job.size(), job.size(), m_hash + RANDOMX_HASH_SIZE);
+                    lastPair = !nextRound();
+                }
+            }
+            else
+#           endif
             if (job.algorithm().family() == Algorithm::RANDOM_X) {
                 if (first) {
                     first = false;
@@ -352,6 +431,7 @@ void xmrig::CpuWorker<N>::start()
             }
 
             if (valid) {
+                size_t completed = N;
                 for (size_t i = 0; i < N; ++i) {
                     const uint64_t value = *reinterpret_cast<uint64_t*>(m_hash + (i * 32) + 24);
 
@@ -359,6 +439,9 @@ void xmrig::CpuWorker<N>::start()
                     if (m_benchSize) {
                         if (current_job_nonces[i] < m_benchSize) {
                             BenchState::add(value);
+                        }
+                        else {
+                            --completed;
                         }
                     }
                     else
@@ -379,16 +462,21 @@ void xmrig::CpuWorker<N>::start()
                         JobResults::submit(job, current_job_nonces[i], m_hash + (i * 32), extra_data);
                     }
                 }
-                m_count += N;
+                m_count += completed;
             }
+
+#           ifdef XMRIG_ARM64_RX_PAIR
+            if (N == 2 && lastPair) {
+                if (!Nonce::isOutdated(Nonce::CPU, m_job.sequence()) && (current_job_nonces[1] & job.nonceMask()) == job.nonceMask()) {
+                    JobResults::done(job);
+                }
+                break;
+            }
+#           endif
 
             if (m_yield) {
                 std::this_thread::yield();
             }
-        }
-
-        if (!Nonce::isPaused()) {
-            consumeJob();
         }
     }
 }
@@ -401,6 +489,12 @@ bool xmrig::CpuWorker<N>::nextRound()
     const uint32_t count = m_benchSize ? 1U : kReserveCount;
 #   else
     constexpr uint32_t count = kReserveCount;
+#   endif
+
+#   ifdef XMRIG_ARM64_RX_PAIR
+    if (N == 2 && m_algorithm == Algorithm::RX_0) {
+        return m_job.nextRound(count == 1 ? 1 : count / 2, 2);
+    }
 #   endif
 
     if (!m_job.nextRound(count, 1)) {
@@ -529,7 +623,8 @@ void xmrig::CpuWorker<N>::allocateCnCtx()
 template<size_t N>
 void xmrig::CpuWorker<N>::consumeJob()
 {
-    if (Nonce::sequence(Nonce::CPU) == 0) {
+    const auto sequence = Nonce::sequence(Nonce::CPU);
+    if (!sequence) {
         return;
     }
 
@@ -542,7 +637,19 @@ void xmrig::CpuWorker<N>::consumeJob()
     constexpr uint32_t count = kReserveCount;
 #   endif
 
-    m_job.add(job, count, Nonce::CPU);
+#   ifdef XMRIG_ARM64_RX_PAIR
+    if (N == 2 && m_algorithm == Algorithm::RX_0) {
+        m_job.add(job, count == 1 ? 2 : count, Nonce::CPU);
+    }
+    else
+#   endif
+    {
+        m_job.add(job, count, Nonce::CPU);
+    }
+
+    if (Nonce::isOutdated(Nonce::CPU, sequence)) {
+        return;
+    }
 
 #   ifdef XMRIG_ALGO_RANDOMX
     if (m_job.currentJob().algorithm().family() == Algorithm::RANDOM_X) {

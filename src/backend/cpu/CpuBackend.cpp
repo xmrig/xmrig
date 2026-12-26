@@ -36,6 +36,9 @@
 #include "crypto/common/VirtualMemory.h"
 #include "crypto/rx/Rx.h"
 #include "crypto/rx/RxDataset.h"
+#ifdef XMRIG_ARM64_RX_PAIR
+#   include "crypto/rx/RxCache.h"
+#endif
 
 
 #ifdef XMRIG_FEATURE_API
@@ -351,7 +354,18 @@ void xmrig::CpuBackend::setJob(const Job &job)
 
     const auto &cpu = d_ptr->controller->config()->cpu();
 
-    auto threads = cpu.get(d_ptr->controller->miner(), job.algorithm());
+    bool allowPair = false;
+#   ifdef XMRIG_ARM64_RX_PAIR
+    if (job.algorithm() == Algorithm::RX_0 && cpu.isHwAES() && Cpu::info()->hasAES() && !job.hasMinerSignature() && job.nonceSize() == sizeof(uint32_t)) {
+        const auto profile = cpu.threads().profileName(job.algorithm());
+        if (profile == Algorithm::kRX || profile == Algorithm::kRX_0) {
+            const auto dataset = Rx::dataset(job, 0);
+            allowPair = dataset && dataset->get() && (!dataset->cache() || dataset->cache()->isJIT());
+        }
+    }
+#   endif
+
+    auto threads = cpu.get(d_ptr->controller->miner(), job.algorithm(), allowPair);
     if (!d_ptr->threads.empty() && d_ptr->threads.size() == threads.size() && std::equal(d_ptr->threads.begin(), d_ptr->threads.end(), threads.begin())) {
         return;
     }

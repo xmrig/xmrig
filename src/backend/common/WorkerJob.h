@@ -52,11 +52,11 @@ public:
     {
         m_sequence = Nonce::sequence(backend);
 
-        if (currentJob() == job) {
+        if (matches(currentJob(), job)) {
             return;
         }
 
-        if (index() == 1 && job.index() == 0 && job == m_jobs[0]) {
+        if (index() == 1 && job.index() == 0 && matches(m_jobs[0], job)) {
             m_index = 0;
             return;
         }
@@ -65,11 +65,20 @@ public:
     }
 
 
+#   ifdef XMRIG_ARM64_RX_PAIR
+    inline bool isReserved() const { return m_reserved[index()]; }
+#   endif
+
     inline bool nextRound(uint32_t rounds, uint32_t roundSize)
     {
         m_rounds[index()]++;
 
         if ((m_rounds[index()] & (rounds - 1)) == 0) {
+#           ifdef XMRIG_ARM64_RX_PAIR
+            if (N == 2 && currentJob().algorithm() == Algorithm::RX_0) {
+                return reservePair(rounds * roundSize);
+            }
+#           endif
             for (size_t i = 0; i < N; ++i) {
                 if (!Nonce::next(index(), nonce(i), rounds * roundSize, nonceMask())) {
                     return false;
@@ -90,7 +99,36 @@ public:
     inline size_t nonceSize() const { return currentJob().nonceSize(); }
 
 private:
+    static inline bool matches(const Job &a, const Job &b)
+    {
+#       ifdef XMRIG_ARM64_RX_PAIR
+        if (N == 2 && b.algorithm() == Algorithm::RX_0) {
+            return a == b && a.index() == b.index() && a.seed() == b.seed() && a.algorithm() == b.algorithm()
+                && a.nonceMask() == b.nonceMask() && a.hasMinerSignature() == b.hasMinerSignature()
+#               ifdef XMRIG_FEATURE_BENCHMARK
+                && a.benchSize() == b.benchSize()
+#               endif
+                ;
+        }
+#       endif
+        return a == b;
+    }
+
     inline uint64_t nonceMask() const     { return m_nonce_mask[index()]; }
+
+#   ifdef XMRIG_ARM64_RX_PAIR
+    // Reserve both nonces at once so the last range cannot be split between workers.
+    bool reservePair(uint32_t count)
+    {
+        const bool ok = Nonce::next(index(), nonce(), count, nonceMask());
+        if (ok) {
+            writeUnaligned(nonce(1), readUnaligned(nonce()) + 1U);
+        }
+
+        m_reserved[index()] = ok;
+        return ok;
+    }
+#   endif
 
     inline void save(const Job &job, uint32_t reserveCount, Nonce::Backend backend)
     {
@@ -101,6 +139,15 @@ private:
         m_nonce_mask[index()] = job.nonceMask();
 
         m_jobs[index()].setBackend(backend);
+
+#       ifdef XMRIG_ARM64_RX_PAIR
+        if (N == 2 && job.algorithm() == Algorithm::RX_0) {
+            memcpy(blob(), job.blob(), size);
+            memcpy(blob() + size, job.blob(), size);
+            reservePair(reserveCount);
+            return;
+        }
+#       endif
 
         for (size_t i = 0; i < N; ++i) {
             memcpy(m_blobs[index()] + (i * size), job.blob(), size);
@@ -115,6 +162,9 @@ private:
     uint64_t m_nonce_mask[2] = { 0, 0 };
     uint64_t m_sequence  = 0;
     uint8_t m_index      = 0;
+#   ifdef XMRIG_ARM64_RX_PAIR
+    bool m_reserved[2] = {};
+#   endif
 };
 
 
