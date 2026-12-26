@@ -75,6 +75,75 @@ namespace randomx {
 		compiler.getProgramFunc()(reg, mem, scratchpad, RandomX_CurrentConfig.ProgramIterations);
 	}
 
+#ifdef XMRIG_ARM64_RX_PAIR
+	struct alignas(64) PairState {
+		RegisterFile reg;
+		uint8_t* dataset;
+		uint8_t* scratchpad;
+		uint64_t mxma;
+		uint64_t spMix;
+		uint64_t fpcr;
+		uint64_t remaining;
+		PairState* other;
+		uint8_t* resume;
+	};
+
+	// LDP and STP access each pair of adjacent fields in a single instruction.
+	static_assert(offsetof(PairState, reg) == 0 && offsetof(PairState, dataset) == RX_PAIR_DATASET &&
+		offsetof(PairState, scratchpad) == RX_PAIR_DATASET + 8, "Invalid ARM64 memory pointers");
+	static_assert(offsetof(PairState, mxma) == RX_PAIR_MXMA && offsetof(PairState, spMix) == RX_PAIR_MXMA + 8 &&
+		offsetof(PairState, fpcr) == RX_PAIR_FPCR && offsetof(PairState, remaining) == RX_PAIR_REMAINING, "Invalid ARM64 iteration state");
+	static_assert(offsetof(PairState, other) == RX_PAIR_OTHER && offsetof(PairState, resume) == RX_PAIR_OTHER + 8,
+		"Invalid ARM64 program pointers");
+
+	template<>
+	void CompiledVm<0>::runPair(CompiledVm& other, uint64_t (&first)[8], uint64_t (&second)[8]) {
+		PairState states[2];
+		states[0].other = &states[1];
+		states[1].other = &states[0];
+
+		resetRoundingMode();
+		uint64_t fpcr;
+		asm volatile("mrs %0, fpcr\n\trbit %0, %0" : "=r"(fpcr));
+		states[0].fpcr = states[1].fpcr = fpcr;
+
+		const uint32_t iterations = RandomX_CurrentConfig.ProgramIterations;
+		const auto prepare = [iterations](CompiledVm& vm, PairState& state, void* seed) {
+			vm.compiler.prepare();
+			vm.generateProgram(seed);
+			vm.initialize();
+			vm.compiler.generateProgram(vm.program, vm.config, vm.getFlags(), true);
+
+			memset(state.reg.r, 0, sizeof(state.reg.r));
+			memcpy(state.reg.a, vm.reg.a, sizeof(state.reg.a));
+			memcpy(state.reg.f, vm.config.eMask, sizeof(vm.config.eMask));
+			state.dataset = vm.datasetPtr->memory + vm.datasetOffset;
+			state.scratchpad = vm.scratchpad;
+			state.mxma = (uint64_t(vm.mem.ma) << 32) | vm.mem.mx;
+			state.spMix = state.mxma;
+			state.remaining = iterations;
+			rx_prefetch_nta(state.dataset + (vm.mem.ma & CacheLineAlignMask));
+
+			// Each program jumps to the other program's resume address.
+			return vm.compiler.getPairFunc(state.other->resume);
+		};
+
+		for (uint32_t chain = 0; chain < RandomX_CurrentConfig.ProgramCount; ++chain) {
+			auto entry = prepare(*this, states[0], first);
+			prepare(other, states[1], second);
+			entry(states);
+
+			if (chain + 1 < RandomX_CurrentConfig.ProgramCount) {
+				rx_blake2b_wrapper::run(first, sizeof(first), &states[0].reg, sizeof(RegisterFile));
+				rx_blake2b_wrapper::run(second, sizeof(second), &states[1].reg, sizeof(RegisterFile));
+			}
+		}
+
+		reg = states[0].reg;
+		other.reg = states[1].reg;
+	}
+#endif
+
 	template class CompiledVm<false>;
 	template class CompiledVm<true>;
 }

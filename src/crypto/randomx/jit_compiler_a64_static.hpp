@@ -29,6 +29,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
+#ifdef XMRIG_ARM64_RX_PAIR
+#define RX_PAIR_DATASET       256
+#define RX_PAIR_MXMA          272
+#define RX_PAIR_FPCR          288
+#define RX_PAIR_REMAINING     (RX_PAIR_FPCR + 8)
+#define RX_PAIR_OTHER         304
+#endif
+
+#ifndef __ASSEMBLER__
 extern "C" {
 	void randomx_program_aarch64(void* reg, void* mem, void* scratchpad, uint64_t iterations);
 	void randomx_program_aarch64_main_loop();
@@ -50,6 +59,13 @@ extern "C" {
 	void randomx_program_aarch64_vm_instructions_end_v2();
 	void randomx_program_aarch64_vm_instructions_end_light_v1();
 	void randomx_program_aarch64_vm_instructions_end_light_v2();
+#ifdef XMRIG_ARM64_RX_PAIR
+	void randomx_program_aarch64_pair();
+	void randomx_program_aarch64_pair_resume();
+	void randomx_program_aarch64_pair_mix();
+	void randomx_program_aarch64_pair_mask1();
+	void randomx_program_aarch64_pair_mask2();
+#endif
 	void randomx_init_dataset_aarch64();
 	void randomx_init_dataset_aarch64_end();
 	void randomx_calc_dataset_item_aarch64();
@@ -63,3 +79,4 @@ extern "C" {
 	void randomx_calc_dataset_pair_aarch64_store();
 	void randomx_calc_dataset_pair_aarch64_end();
 }
+#endif

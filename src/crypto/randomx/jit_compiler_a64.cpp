@@ -130,7 +130,7 @@ JitCompilerA64::~JitCompilerA64()
 	freePagedMemory(code, allocatedSize);
 }
 
-void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& config, uint32_t flags)
+void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& config, uint32_t flags, bool pair)
 {
 	if (!allocatedSize) {
 		allocate(CodeSize);
@@ -142,8 +142,12 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 #endif
 
 	vm_flags = flags;
+#ifdef XMRIG_ARM64_RX_PAIR
+	paired = pair;
+#endif
 
-	uint32_t codePos = MainLoopBegin + 4;
+	const uint32_t maskPos = MainLoopBegin + sizeof(uint32_t);
+	uint32_t codePos = maskPos;
 
 	uint32_t mask = ((RandomX_CurrentConfig.Log2_ScratchpadL3 - 7) << 10);
 	// and w16, w10, ScratchpadL3Mask64
@@ -151,6 +155,15 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 
 	// and w17, w20, ScratchpadL3Mask64
 	emit32(0x121A0000 | 17 | (20 << 5) | mask, code, codePos);
+
+#ifdef XMRIG_ARM64_RX_PAIR
+	if (paired) {
+		const auto start = (uint8_t*)randomx_program_aarch64;
+		const auto size = codePos - maskPos;
+		memcpy(code + ((uint8_t*)randomx_program_aarch64_pair_mask1 - start), code + maskPos, size);
+		memcpy(code + ((uint8_t*)randomx_program_aarch64_pair_mask2 - start), code + maskPos, size);
+	}
+#endif
 
 	codePos = PrologueSize;
 	literalPos = ImulRcpLiteralsEnd;
@@ -209,8 +222,13 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 		}
 	}
 	else {
-		// Restore the jump to RandomX v1 FE mix code
-		const uint32_t offset = (uint8_t*)randomx_program_aarch64_v1_FE_mix - (uint8_t*)randomx_program_aarch64_v2_FE_mix;
+		auto mix = randomx_program_aarch64_v1_FE_mix;
+#ifdef XMRIG_ARM64_RX_PAIR
+		if (paired) {
+			mix = randomx_program_aarch64_pair_mix;
+		}
+#endif
+		const uint32_t offset = (uint8_t*)mix - (uint8_t*)randomx_program_aarch64_v2_FE_mix;
 		emit32(ARMV8A::B | (offset / 4), code, codePos);
 	}
 
@@ -231,6 +249,37 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 #	endif
 }
 
+#ifdef XMRIG_ARM64_RX_PAIR
+bool JitCompilerA64::preparePair()
+{
+	if (allocatedSize) {
+		return true;
+	}
+
+	try {
+		allocate(CodeSize);
+#		ifdef XMRIG_SECURE_JIT
+		enableExecution();
+#		endif
+		return true;
+	}
+	catch (const std::runtime_error&) {
+		return false;
+	}
+}
+
+JitCompilerA64::PairFunc JitCompilerA64::getPairFunc(uint8_t*& resume) const
+{
+#	ifdef XMRIG_SECURE_JIT
+	enableExecution();
+#	endif
+
+	const auto start = (uint8_t*)randomx_program_aarch64;
+	resume = code + ((uint8_t*)randomx_program_aarch64_pair_resume - start);
+	return reinterpret_cast<PairFunc>(code + ((uint8_t*)randomx_program_aarch64_pair - start));
+}
+#endif
+
 void JitCompilerA64::generateProgramLight(Program& program, ProgramConfiguration& config, uint32_t datasetOffset, uint32_t flags)
 {
 	if (!allocatedSize) {
@@ -243,6 +292,9 @@ void JitCompilerA64::generateProgramLight(Program& program, ProgramConfiguration
 #endif
 
 	vm_flags = flags;
+#ifdef XMRIG_ARM64_RX_PAIR
+	paired = false;
+#endif
 
 	uint32_t codePos = MainLoopBegin + 4;
 
@@ -642,13 +694,12 @@ void JitCompilerA64::flushInstructionCache() const
 
 void JitCompilerA64::allocate(size_t size)
 {
-	allocatedSize = size;
-
 	if (hugePages) {
-		allocatedSize = xmrig::VirtualMemory::align(allocatedSize);
+		size = xmrig::VirtualMemory::align(size);
 	}
 
-	code = static_cast<uint8_t*>(allocExecutableMemory(allocatedSize, hugePages));
+	code = static_cast<uint8_t*>(allocExecutableMemory(size, hugePages));
+	allocatedSize = size;
 
 	initialCacheFlushDone = false;
 	generatedProgramEnd = 0;
@@ -1062,8 +1113,16 @@ void JitCompilerA64::h_IMUL_RCP(Instruction& instr, uint32_t& codePos)
 	{
 		static constexpr uint32_t literal_regs[12] = { 30 << 16, 29 << 16, 28 << 16, 27 << 16, 26 << 16, 25 << 16, 24 << 16, 23 << 16, 22 << 16, 21 << 16, 11 << 16, 0 };
 
+		uint32_t reg = literal_regs[literal_id];
+#ifdef XMRIG_ARM64_RX_PAIR
+		constexpr uint32_t framePointerReg = 29;
+		constexpr uint32_t spMixReg = 10;
+		if (paired && reg == (framePointerReg << 16)) {
+			reg = spMixReg << 16;
+		}
+#endif
 		// mul dst, dst, literal_reg
-		emit32(ARMV8A::MUL | dst | (dst << 5) | literal_regs[literal_id], code, k);
+		emit32(ARMV8A::MUL | dst | (dst << 5) | reg, code, k);
 	}
 	else
 	{

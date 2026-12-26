@@ -630,6 +630,39 @@ extern "C" {
 		machine->hashAndFill(output, tempHash);
 	}
 
+#ifdef XMRIG_ARM64_RX_PAIR
+	bool randomx_prepare_pair(randomx_vm* a, randomx_vm* b) {
+		constexpr uint32_t required = RANDOMX_FLAG_FULL_MEM | RANDOMX_FLAG_JIT | RANDOMX_FLAG_HARD_AES;
+		if (!a || !b || (a->getFlags() & b->getFlags() & required) != required) {
+			return false;
+		}
+
+		const auto& config = RandomX_CurrentConfig;
+		if (!config.ProgramIterations || !config.ProgramCount || config.Tweak_V2_AES ||
+			config.Tweak_V2_PREFETCH || config.Tweak_V2_CFROUND || config.Tweak_V2_COMMITMENT) {
+			return false;
+		}
+
+		const auto first = reinterpret_cast<uintptr_t>(a->getScratchpad());
+		const auto second = reinterpret_cast<uintptr_t>(b->getScratchpad());
+		if (!first || !second || (first < second ? second - first : first - second) < config.ScratchpadL3_Size) {
+			return false;
+		}
+
+		return static_cast<randomx::CompiledVmHardAes*>(a)->preparePair() && static_cast<randomx::CompiledVmHardAes*>(b)->preparePair();
+	}
+
+	void randomx_calculate_hash_next_pair(randomx_vm* a, randomx_vm* b, uint64_t (&tempHash)[2][8], const uint8_t* nextInput, size_t inputSize, uint8_t* output) {
+		PROFILE_SCOPE(RandomX_hash);
+
+		static_cast<randomx::CompiledVmHardAes*>(a)->runPair(*static_cast<randomx::CompiledVmHardAes*>(b), tempHash[0], tempHash[1]);
+		rx_blake2b_wrapper::run(tempHash[0], sizeof(tempHash[0]), nextInput, inputSize);
+		rx_blake2b_wrapper::run(tempHash[1], sizeof(tempHash[1]), nextInput + inputSize, inputSize);
+		a->hashAndFill(output, tempHash[0]);
+		b->hashAndFill(output + RANDOMX_HASH_SIZE, tempHash[1]);
+	}
+#endif
+
 	void randomx_calculate_commitment(const void* input, size_t inputSize, const void* hash_in, void* com_out) {
 		uint8_t buf[xmrig::Job::kMaxBlobSize + RANDOMX_HASH_SIZE];
 		memcpy(buf, input, inputSize);

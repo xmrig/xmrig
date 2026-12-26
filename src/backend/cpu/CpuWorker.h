@@ -77,11 +77,15 @@ private:
     void allocateRandomX_VM();
 #   endif
 
+#   ifdef XMRIG_ARM64_RX_PAIR
+    void runRxBatch(bool &first, uint64_t (&state)[2][8]);
+#   endif
+
     bool nextRound();
     bool verify(const Algorithm &algorithm, const uint8_t *referenceValue);
     bool verify2(const Algorithm &algorithm, const uint8_t *referenceValue);
     void allocateCnCtx();
-    void consumeJob();
+    void consumeJob(uint64_t sequence);
 
     alignas(8) uint8_t m_commitment[N * 32]{ 0 };
     alignas(8) uint8_t m_hash[N * 32]{ 0 };
@@ -99,6 +103,10 @@ private:
 #   ifdef XMRIG_ALGO_RANDOMX
     randomx_vm *m_vm        = nullptr;
     Buffer m_seed;
+#       ifdef XMRIG_ARM64_RX_PAIR
+    std::shared_ptr<RxJobProgress> m_rxJob;
+    randomx_vm *m_vm2 = nullptr;
+#       endif
 #   endif
 
 #   ifdef XMRIG_ALGO_GHOSTRIDER
