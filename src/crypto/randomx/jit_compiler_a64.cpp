@@ -642,13 +642,12 @@ void JitCompilerA64::flushInstructionCache() const
 
 void JitCompilerA64::allocate(size_t size)
 {
-	allocatedSize = size;
-
 	if (hugePages) {
-		allocatedSize = xmrig::VirtualMemory::align(allocatedSize);
+		size = xmrig::VirtualMemory::align(size);
 	}
 
-	code = static_cast<uint8_t*>(allocExecutableMemory(allocatedSize, hugePages));
+	code = static_cast<uint8_t*>(allocExecutableMemory(size, hugePages));
+	allocatedSize = size;
 
 	initialCacheFlushDone = false;
 	generatedProgramEnd = 0;
