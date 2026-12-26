@@ -324,6 +324,10 @@ RANDOMX_EXPORT void randomx_calculate_hash(randomx_vm *machine, const void *inpu
 
 RANDOMX_EXPORT void randomx_calculate_hash_first(randomx_vm* machine, uint64_t (&tempHash)[8], const void* input, size_t inputSize);
 RANDOMX_EXPORT void randomx_calculate_hash_next(randomx_vm* machine, uint64_t (&tempHash)[8], const void* nextInput, size_t nextInputSize, void* output);
+#ifdef XMRIG_ARM64_RX_PAIR
+bool randomx_prepare_pair(randomx_vm* a, randomx_vm* b);
+void randomx_calculate_hash_next_pair(randomx_vm* a, randomx_vm* b, uint64_t (&tempHash)[2][8], const uint8_t* nextInput, size_t inputSize, uint8_t* output);
+#endif
 
 /**
  * Calculate a RandomX commitment from a RandomX hash and its input.

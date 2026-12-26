@@ -130,7 +130,7 @@ JitCompilerA64::~JitCompilerA64()
 	freePagedMemory(code, allocatedSize);
 }
 
-void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& config, uint32_t flags)
+void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& config, uint32_t flags, bool pair)
 {
 	if (!allocatedSize) {
 		allocate(CodeSize);
@@ -142,6 +142,9 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 #endif
 
 	vm_flags = flags;
+#ifdef XMRIG_ARM64_RX_PAIR
+	paired = pair;
+#endif
 
 	uint32_t codePos = MainLoopBegin + 4;
 
@@ -191,6 +194,17 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 
 	codePos = ((uint8_t*)randomx_program_aarch64_v2_FE_mix) - ((uint8_t*)randomx_program_aarch64);
 
+#ifdef XMRIG_ARM64_RX_PAIR
+	if (paired) {
+		const auto start = (uint8_t*)randomx_program_aarch64;
+		memcpy(code + ((uint8_t*)randomx_program_aarch64_pair_mask1 - start), code + MainLoopBegin + 4, 8);
+		memcpy(code + ((uint8_t*)randomx_program_aarch64_pair_mask2 - start), code + MainLoopBegin + 4, 8);
+
+		const uint32_t offset = (uint8_t*)randomx_program_aarch64_pair_mix - (uint8_t*)randomx_program_aarch64_v2_FE_mix;
+		emit32(ARMV8A::B | (offset / 4), code, codePos);
+	}
+	else
+#endif
 	// Enable RandomX v2 AES tweak
 	if (RandomX_CurrentConfig.Tweak_V2_AES) {
 		if (flags & RANDOMX_FLAG_HARD_AES) {
@@ -231,6 +245,33 @@ void JitCompilerA64::generateProgram(Program& program, ProgramConfiguration& con
 #	endif
 }
 
+#ifdef XMRIG_ARM64_RX_PAIR
+bool JitCompilerA64::preparePair()
+{
+	if (allocatedSize) {
+		return true;
+	}
+
+	try {
+		allocate(CodeSize);
+		enableExecution();
+		return true;
+	}
+	catch (const std::runtime_error&) {
+		return false;
+	}
+}
+
+JitCompilerA64::PairFunc JitCompilerA64::getPairFunc(uint8_t*& resume) const
+{
+	enableExecution();
+
+	const auto start = (uint8_t*)randomx_program_aarch64;
+	resume = code + ((uint8_t*)randomx_program_aarch64_pair_resume - start);
+	return reinterpret_cast<PairFunc>(code + ((uint8_t*)randomx_program_aarch64_pair - start));
+}
+#endif
+
 void JitCompilerA64::generateProgramLight(Program& program, ProgramConfiguration& config, uint32_t datasetOffset, uint32_t flags)
 {
 	if (!allocatedSize) {
@@ -243,6 +284,9 @@ void JitCompilerA64::generateProgramLight(Program& program, ProgramConfiguration
 #endif
 
 	vm_flags = flags;
+#ifdef XMRIG_ARM64_RX_PAIR
+	paired = false;
+#endif
 
 	uint32_t codePos = MainLoopBegin + 4;
 
@@ -1061,8 +1105,14 @@ void JitCompilerA64::h_IMUL_RCP(Instruction& instr, uint32_t& codePos)
 	{
 		static constexpr uint32_t literal_regs[12] = { 30 << 16, 29 << 16, 28 << 16, 27 << 16, 26 << 16, 25 << 16, 24 << 16, 23 << 16, 22 << 16, 21 << 16, 11 << 16, 0 };
 
+		uint32_t reg = literal_regs[literal_id];
+#ifdef XMRIG_ARM64_RX_PAIR
+		if (paired && literal_id == 1) {
+			reg = 10 << 16;
+		}
+#endif
 		// mul dst, dst, literal_reg
-		emit32(ARMV8A::MUL | dst | (dst << 5) | literal_regs[literal_id], code, k);
+		emit32(ARMV8A::MUL | dst | (dst << 5) | reg, code, k);
 	}
 	else
 	{

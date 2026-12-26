@@ -217,6 +217,9 @@ DECL(randomx_program_aarch64_main_loop):
 	add	x16, x16, x2
 	add	x17, x17, x2
 
+#ifdef XMRIG_ARM64_RX_PAIR
+L_pair_loads:
+#endif
 	# xor integer registers with scratchpad data (spAddr0)
 	ldp	x20, x19, [x16]
 	eor	x4, x4, x20
@@ -750,6 +753,112 @@ randomx_soft_aesdec:
 
 DECL(randomx_program_aarch64_aes_lut_pointers):
 	.fill 2, 8, 0
+
+#ifdef XMRIG_ARM64_RX_PAIR
+	.global DECL(randomx_program_aarch64_pair)
+	.global DECL(randomx_program_aarch64_pair_resume)
+	.global DECL(randomx_program_aarch64_pair_mix)
+	.global DECL(randomx_program_aarch64_pair_mask1)
+	.global DECL(randomx_program_aarch64_pair_mask2)
+
+	# x3 points to the active PairState. Run one iteration while the
+	# other lane's dataset and scratchpad reads are in flight.
+	.balign 16
+DECL(randomx_program_aarch64_pair):
+	bti	c
+	stp	x29, x30, [sp, -96]!
+	mov	x29, sp
+	stp	x19, x20, [sp, 16]
+	stp	x21, x22, [sp, 32]
+	stp	x23, x24, [sp, 48]
+	stp	x25, x26, [sp, 64]
+	stp	x27, x28, [sp, 80]
+	mov	x3, x0
+	mov	x16, 0x00FFFFFFFFC00000
+	dup	v29.2d, x16
+	mov	x16, 0x80f0000000000000
+	dup	v31.2d, x16
+
+DECL(randomx_program_aarch64_pair_resume):
+	bti	j
+	ldr	x8, [x3, 288]
+	ldp	x1, x2, [x3, 256]
+	ldp	x9, x10, [x3, 272]
+	ldp	x4, x5, [x3]
+	ldp	x6, x7, [x3, 16]
+	ldp	x12, x13, [x3, 32]
+	ldp	x14, x15, [x3, 48]
+	ldp	q24, q25, [x3, 192]
+	ldp	q26, q27, [x3, 224]
+	ldr	q30, [x3, 64]
+	adr	x30, literal_v0
+
+	ldp	x0, x11, [x30, -96]
+	ldp	x21, x22, [x30, -80]
+	ldp	x23, x24, [x30, -64]
+	ldp	x25, x26, [x30, -48]
+	ldp	x27, x28, [x30, -32]
+
+	lsr	x20, x10, 32
+DECL(randomx_program_aarch64_pair_mask1):
+	and	w16, w10, 1
+	and	w17, w20, 1
+	add	x16, x16, x2
+	add	x17, x17, x2
+
+	# spMix1 has been consumed. Keep x29 as the frame pointer.
+	ldp	x10, x30, [x30, -16]
+	rbit	x20, x8
+	msr	fpcr, x20
+	b	L_pair_loads
+
+DECL(randomx_program_aarch64_pair_mix):
+	eor	v16.16b, v16.16b, v20.16b
+	eor	v17.16b, v17.16b, v21.16b
+	eor	v18.16b, v18.16b, v22.16b
+	eor	v19.16b, v19.16b, v23.16b
+	stp	q16, q17, [x16]
+	stp	q18, q19, [x16, 32]
+
+	lsr	x20, x10, 32
+DECL(randomx_program_aarch64_pair_mask2):
+	and	w16, w10, 1
+	and	w17, w20, 1
+	prfm	pldl1keep, [x2, x16]
+	prfm	pldl1keep, [x2, x17]
+
+	ldr	x19, [x3, 296]
+	stp	x4, x5, [x3, 0]
+	stp	x6, x7, [x3, 16]
+	stp	x12, x13, [x3, 32]
+	stp	x14, x15, [x3, 48]
+	stp	x9, x10, [x3, 272]
+	subs	x19, x19, 1
+	stp	x8, x19, [x3, 288]
+	beq	L_pair_last
+
+	ldp	x3, x20, [x3, 304]
+	br	x20
+
+L_pair_last:
+	stp	q16, q17, [x3, 64]
+	stp	q18, q19, [x3, 96]
+	stp	q20, q21, [x3, 128]
+	stp	q22, q23, [x3, 160]
+	ldp	x3, x20, [x3, 304]
+	ldr	x19, [x3, 296]
+	cbz	x19, L_pair_exit
+	br	x20
+
+L_pair_exit:
+	ldp	x19, x20, [sp, 16]
+	ldp	x21, x22, [sp, 32]
+	ldp	x23, x24, [sp, 48]
+	ldp	x25, x26, [sp, 64]
+	ldp	x27, x28, [sp, 80]
+	ldp	x29, x30, [sp], 96
+	ret
+#endif
 
 
 # Input parameters
