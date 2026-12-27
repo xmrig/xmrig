@@ -754,7 +754,10 @@ void JitCompilerA64::emitAddImmediate(uint32_t dst, uint32_t src, uint32_t imm, 
 		const uint32_t lo = mag & ((1u << 12) - 1);
 		const uint32_t hi = mag >> 12;
 
-		if (lo && hi) {
+		if (lo && hi && dst != src && mag < (1u << 16)) {
+			emit32(ARMV8A::MOVZ | dst | (mag << 5), code, k);
+			emit32((simm < 0 ? ARMV8A::SUB : ARMV8A::ADD) | dst | (src << 5) | (dst << 16), code, k);
+		} else if (lo && hi) {
 			emit32(opLo | dst | (src << 5) | (lo << 10), code, k);
 			emit32(opHi | dst | (dst << 5) | (hi << 10), code, k);
 		} else if (lo) {
