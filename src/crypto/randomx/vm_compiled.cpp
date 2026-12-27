@@ -29,6 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "crypto/randomx/vm_compiled.hpp"
+#include "crypto/randomx/aes_hash.hpp"
 #include "crypto/randomx/common.hpp"
 #include "crypto/rx/Profiler.h"
 
@@ -141,6 +142,13 @@ namespace randomx {
 
 		reg = states[0].reg;
 		other.reg = states[1].reg;
+	}
+
+	template<>
+	void CompiledVm<0>::hashAndFillPair(CompiledVm& other, uint8_t* output, uint64_t (&fillState)[2][8]) {
+		hashAndFillAes1Rx4Pair(scratchpad, other.scratchpad, ScratchpadSize, &reg.a, &other.reg.a, fillState);
+		rx_blake2b_wrapper::run(output, RANDOMX_HASH_SIZE, &reg, sizeof(RegisterFile));
+		rx_blake2b_wrapper::run(output + RANDOMX_HASH_SIZE, RANDOMX_HASH_SIZE, &other.reg, sizeof(RegisterFile));
 	}
 #endif
 

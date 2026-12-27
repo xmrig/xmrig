@@ -454,6 +454,70 @@ template void hashAndFillAes1Rx4<2,1>(void* scratchpad, size_t scratchpadSize, v
 template void hashAndFillAes1Rx4<2,2>(void* scratchpad, size_t scratchpadSize, void* hash, void* fill_state);
 template void hashAndFillAes1Rx4<2,4>(void* scratchpad, size_t scratchpadSize, void* hash, void* fill_state);
 
+#ifdef XMRIG_ARM64_RX_PAIR
+void hashAndFillAes1Rx4Pair(void* scratchpad0, void* scratchpad1, size_t scratchpadSize, void* hash0, void* hash1, uint64_t (&fillState)[2][8])
+{
+	PROFILE_SCOPE(RandomX_AES);
+
+	rx_vec_i128* const scratchpads[] = { static_cast<rx_vec_i128*>(scratchpad0), static_cast<rx_vec_i128*>(scratchpad1) };
+	rx_vec_i128* const hashes[] = { static_cast<rx_vec_i128*>(hash0), static_cast<rx_vec_i128*>(hash1) };
+	rx_vec_i128 hash[2][4];
+	rx_vec_i128 fill[2][4];
+
+	for (size_t i = 0; i < 2; ++i) {
+		hash[i][0] = rx_set_int_vec_i128(AES_HASH_1R_STATE0);
+		hash[i][1] = rx_set_int_vec_i128(AES_HASH_1R_STATE1);
+		hash[i][2] = rx_set_int_vec_i128(AES_HASH_1R_STATE2);
+		hash[i][3] = rx_set_int_vec_i128(AES_HASH_1R_STATE3);
+
+		for (size_t j = 0; j < 4; ++j) {
+			fill[i][j] = rx_load_vec_i128(reinterpret_cast<rx_vec_i128*>(fillState[i]) + j);
+		}
+	}
+
+	const rx_vec_i128 key0 = rx_set_int_vec_i128(AES_GEN_1R_KEY0);
+	const rx_vec_i128 key1 = rx_set_int_vec_i128(AES_GEN_1R_KEY1);
+	const rx_vec_i128 key2 = rx_set_int_vec_i128(AES_GEN_1R_KEY2);
+	const rx_vec_i128 key3 = rx_set_int_vec_i128(AES_GEN_1R_KEY3);
+
+	for (size_t offset = 0; offset < scratchpadSize / sizeof(rx_vec_i128); offset += 4) {
+		for (size_t i = 0; i < 2; ++i) {
+			const auto* p = scratchpads[i] + offset;
+			hash[i][0] = aesenc<0>(hash[i][0], rx_load_vec_i128(p + 0));
+			hash[i][1] = aesdec<0>(hash[i][1], rx_load_vec_i128(p + 1));
+			hash[i][2] = aesenc<0>(hash[i][2], rx_load_vec_i128(p + 2));
+			hash[i][3] = aesdec<0>(hash[i][3], rx_load_vec_i128(p + 3));
+		}
+
+		for (size_t i = 0; i < 2; ++i) {
+			fill[i][0] = aesdec<0>(fill[i][0], key0);
+			fill[i][1] = aesenc<0>(fill[i][1], key1);
+			fill[i][2] = aesdec<0>(fill[i][2], key2);
+			fill[i][3] = aesenc<0>(fill[i][3], key3);
+
+			for (size_t j = 0; j < 4; ++j) {
+				rx_store_vec_i128(scratchpads[i] + offset + j, fill[i][j]);
+			}
+		}
+	}
+
+	const rx_vec_i128 xkeys[] = { rx_set_int_vec_i128(AES_HASH_1R_XKEY0), rx_set_int_vec_i128(AES_HASH_1R_XKEY1) };
+	for (size_t i = 0; i < 2; ++i) {
+		for (const auto& key : xkeys) {
+			hash[i][0] = aesenc<0>(hash[i][0], key);
+			hash[i][1] = aesdec<0>(hash[i][1], key);
+			hash[i][2] = aesenc<0>(hash[i][2], key);
+			hash[i][3] = aesdec<0>(hash[i][3], key);
+		}
+
+		for (size_t j = 0; j < 4; ++j) {
+			rx_store_vec_i128(reinterpret_cast<rx_vec_i128*>(fillState[i]) + j, fill[i][j]);
+			rx_store_vec_i128(hashes[i] + j, hash[i][j]);
+		}
+	}
+}
+#endif
+
 hashAndFillAes1Rx4_impl* softAESImpl = &hashAndFillAes1Rx4<1,1>;
 
 void SelectSoftAESImpl(size_t threadsCount)

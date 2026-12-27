@@ -51,6 +51,7 @@ namespace randomx {
 #ifdef XMRIG_ARM64_RX_PAIR
 		bool preparePair() { return compiler.preparePair(); }
 		void runPair(CompiledVm& other, uint64_t (&first)[8], uint64_t (&second)[8]);
+		void hashAndFillPair(CompiledVm& other, uint8_t* output, uint64_t (&fillState)[2][8]);
 #endif
 
 		using VmBase<softAes>::mem;

@@ -655,11 +655,12 @@ extern "C" {
 	void randomx_calculate_hash_next_pair(randomx_vm* a, randomx_vm* b, uint64_t (&tempHash)[2][8], const uint8_t* nextInput, size_t inputSize, uint8_t* output) {
 		PROFILE_SCOPE(RandomX_hash);
 
-		static_cast<randomx::CompiledVmHardAes*>(a)->runPair(*static_cast<randomx::CompiledVmHardAes*>(b), tempHash[0], tempHash[1]);
+		auto& first = *static_cast<randomx::CompiledVmHardAes*>(a);
+		auto& second = *static_cast<randomx::CompiledVmHardAes*>(b);
+		first.runPair(second, tempHash[0], tempHash[1]);
 		rx_blake2b_wrapper::run(tempHash[0], sizeof(tempHash[0]), nextInput, inputSize);
 		rx_blake2b_wrapper::run(tempHash[1], sizeof(tempHash[1]), nextInput + inputSize, inputSize);
-		a->hashAndFill(output, tempHash[0]);
-		b->hashAndFill(output + RANDOMX_HASH_SIZE, tempHash[1]);
+		first.hashAndFillPair(second, output, tempHash);
 	}
 #endif
 
