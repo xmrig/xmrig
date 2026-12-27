@@ -46,6 +46,7 @@
 
 
 #ifdef XMRIG_ARM64_RX_PAIR
+#   include <pthread/qos.h>
 #   include "base/io/log/Log.h"
 #   include "base/io/log/Tags.h"
 #endif
@@ -84,6 +85,11 @@ xmrig::CpuWorker<N>::CpuWorker(size_t id, const CpuLaunchData &data) :
 {
 #   ifdef XMRIG_ARM64_RX_PAIR
     m_rxJob = data.rxJob;
+
+    // Favor two-way workers on performance cores in mixed rx/0 profiles.
+    if (N == 1 && m_rxJob && qos_class_self() > QOS_CLASS_UTILITY) {
+        pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+    }
 #   endif
 
 #   ifdef XMRIG_ALGO_CN_HEAVY
