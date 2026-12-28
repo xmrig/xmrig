@@ -20,11 +20,13 @@
 #define XMRIG_MEMPOOL_H
 
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <map>
-#include <set>
+#include <vector>
 
 
 namespace xmrig {
@@ -48,15 +50,11 @@ public:
             resize();
         }
 
-        const size_t i = *m_free.begin();
-        const size_t r = i / INIT_SIZE;
+        const size_t i = m_free.front();
+        std::pop_heap(m_free.begin(), m_free.end(), std::greater<size_t>());
+        m_free.pop_back();
 
-        char *ptr = m_data[r].data() + (i - r * INIT_SIZE) * CHUNK_SIZE;
-
-        m_used.insert({ ptr, i });
-        m_free.erase(i);
-
-        return ptr;
+        return m_data.at(i / INIT_SIZE).data() + (i % INIT_SIZE) * CHUNK_SIZE;
     }
 
 
@@ -66,10 +64,13 @@ public:
             return;
         }
 
-        assert(m_used.count(ptr));
-
-        m_free.emplace(m_used[ptr]);
-        m_used.erase(ptr);
+        const auto it = m_indices.find(ptr);
+        assert(it != m_indices.end());
+        if (it != m_indices.end()) {
+            assert(std::find(m_free.begin(), m_free.end(), it->second) == m_free.end());
+            m_free.push_back(it->second);
+            std::push_heap(m_free.begin(), m_free.end(), std::greater<size_t>());
+        }
     }
 
 
@@ -77,17 +78,21 @@ private:
     inline void resize()
     {
         const size_t index = m_data.size();
-        m_data[index];
+        const size_t first = index * INIT_SIZE;
+        m_free.reserve(first + INIT_SIZE);
+        auto &data = m_data[index];
 
+        // The free list is empty on growth. Ascending indices already form a min-heap.
         for (size_t i = 0; i < INIT_SIZE; ++i) {
-            m_free.emplace((index * INIT_SIZE) + i);
+            m_indices.emplace(data.data() + i * CHUNK_SIZE, first + i);
+            m_free.push_back(first + i);
         }
     }
 
 
-    std::map<const char *, size_t> m_used;
+    std::map<const char *, size_t> m_indices;
     std::map<size_t, std::array<char, CHUNK_SIZE * INIT_SIZE> > m_data;
-    std::set<size_t> m_free;
+    std::vector<size_t> m_free;
 };
 
 
