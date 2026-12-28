@@ -373,7 +373,7 @@ public:
     bool battery_power  = false;
     bool user_active    = false;
     bool enabled        = true;
-    int32_t auto_pause = 0;
+    bool manual_pause   = false;
     bool reset          = true;
     Controller *controller;
     Job job;
@@ -516,13 +516,20 @@ void xmrig::Miner::pause()
 
 void xmrig::Miner::setEnabled(bool enabled)
 {
-    if (d_ptr->enabled == enabled) {
-        return;
-    }
-
     if (d_ptr->controller->config()->isPauseOnBattery() && d_ptr->battery_power && enabled) {
         LOG_INFO("%s " YELLOW_BOLD("can't resume while on battery power"), Tags::miner());
 
+        return;
+    }
+
+    d_ptr->manual_pause = !enabled;
+    applyEnabled(enabled);
+}
+
+
+void xmrig::Miner::applyEnabled(bool enabled)
+{
+    if (d_ptr->enabled == enabled) {
         return;
     }
 
@@ -679,23 +686,21 @@ void xmrig::Miner::onTimer(const Timer *)
 
     d_ptr->ticks++;
 
-    auto autoPause = [this](bool &state, bool pause, const char *pauseMessage, const char *activeMessage)
-    {
-        if ((pause && !state) || (!pause && state)) {
-            LOG_INFO("%s %s", Tags::miner(), pause ? pauseMessage : activeMessage);
+    const bool battery = config->isPauseOnBattery() && Platform::isOnBatteryPower();
+    const bool active  = config->isPauseOnActive() && Platform::isUserActive(config->idleTime());
 
-            state = pause;
-            d_ptr->auto_pause += pause ? 1 : -1;
-            setEnabled(d_ptr->auto_pause == 0);
+    if (battery != d_ptr->battery_power || active != d_ptr->user_active) {
+        if (battery != d_ptr->battery_power && config->isPauseOnBattery()) {
+            LOG_INFO("%s %s", Tags::miner(), battery ? YELLOW_BOLD("on battery power") : GREEN_BOLD("on AC power"));
         }
-    };
 
-    if (config->isPauseOnBattery()) {
-        autoPause(d_ptr->battery_power, Platform::isOnBatteryPower(), YELLOW_BOLD("on battery power"), GREEN_BOLD("on AC power"));
-    }
+        if (active != d_ptr->user_active && config->isPauseOnActive()) {
+            LOG_INFO("%s %s", Tags::miner(), active ? YELLOW_BOLD("user active") : GREEN_BOLD("user inactive"));
+        }
 
-    if (config->isPauseOnActive()) {
-        autoPause(d_ptr->user_active, Platform::isUserActive(config->idleTime()), YELLOW_BOLD("user active"), GREEN_BOLD("user inactive"));
+        d_ptr->battery_power = battery;
+        d_ptr->user_active   = active;
+        applyEnabled(!d_ptr->manual_pause && !battery && !active);
     }
 
     if (stopMiner) {
