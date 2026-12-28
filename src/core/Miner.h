@@ -72,6 +72,8 @@ protected:
 #   endif
 
 private:
+    void applyEnabled(bool enabled);
+
     MinerPrivate *d_ptr;
 };
 
