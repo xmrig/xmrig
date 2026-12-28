@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2020 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2020 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -20,11 +20,12 @@
 #define XMRIG_MEMPOOL_H
 
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstddef>
-#include <map>
-#include <set>
+#include <list>
+#include <vector>
 
 
 namespace xmrig {
@@ -48,13 +49,8 @@ public:
             resize();
         }
 
-        const size_t i = *m_free.begin();
-        const size_t r = i / INIT_SIZE;
-
-        char *ptr = m_data[r].data() + (i - r * INIT_SIZE) * CHUNK_SIZE;
-
-        m_used.insert({ ptr, i });
-        m_free.erase(i);
+        char *ptr = m_free.back();
+        m_free.pop_back();
 
         return ptr;
     }
@@ -66,28 +62,41 @@ public:
             return;
         }
 
-        assert(m_used.count(ptr));
+        assert(isUsed(ptr));
 
-        m_free.emplace(m_used[ptr]);
-        m_used.erase(ptr);
+        m_free.push_back(const_cast<char *>(ptr));
     }
 
 
 private:
+    // Only for the assert above: the buffer belongs to this pool and was not returned yet.
+    inline bool isUsed(const char *ptr) const
+    {
+        for (const auto &block : m_data) {
+            for (size_t i = 0; i < INIT_SIZE; ++i) {
+                if (block.data() + i * CHUNK_SIZE == ptr) {
+                    return std::find(m_free.begin(), m_free.end(), ptr) == m_free.end();
+                }
+            }
+        }
+
+        return false;
+    }
+
+
     inline void resize()
     {
-        const size_t index = m_data.size();
-        m_data[index];
+        m_data.emplace_back();
+        m_free.reserve(m_data.size() * INIT_SIZE); // Room for every buffer, so deallocate() never allocates.
 
         for (size_t i = 0; i < INIT_SIZE; ++i) {
-            m_free.emplace((index * INIT_SIZE) + i);
+            m_free.push_back(m_data.back().data() + i * CHUNK_SIZE);
         }
     }
 
 
-    std::map<const char *, size_t> m_used;
-    std::map<size_t, std::array<char, CHUNK_SIZE * INIT_SIZE> > m_data;
-    std::set<size_t> m_free;
+    std::list<std::array<char, CHUNK_SIZE * INIT_SIZE> > m_data;
+    std::vector<char *> m_free; // Used as a stack, the last returned buffer is reused first.
 };
 
 
