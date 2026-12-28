@@ -142,9 +142,12 @@ int64_t xmrig::Client::send(const rapidjson::Value &obj, Callback callback)
 {
     assert(obj["id"] == sequence());
 
-    m_callbacks.insert({ sequence(), std::move(callback) });
+    const int64_t id = send(obj);
+    if (id >= 0) {
+        m_callbacks.emplace(id, std::move(callback));
+    }
 
-    return send(obj);
+    return id;
 }
 
 
@@ -659,6 +662,9 @@ void xmrig::Client::login()
 
 void xmrig::Client::onClose()
 {
+    m_callbacks.clear();
+    m_results.clear();
+
     delete m_socket;
 
     m_socket = nullptr;
