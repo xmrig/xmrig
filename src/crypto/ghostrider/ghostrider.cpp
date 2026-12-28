@@ -543,10 +543,14 @@ HelperThread* create_helper_thread(int64_t cpu_index, int priority, const std::v
             });
 
             if (hwloc_bitmap_weight(helper_cpu_set) > 0) {
+                hwloc_bitmap_free(main_threads_set);
                 return new HelperThread(helper_cpu_set, priority, is8MB);
             }
         }
     }
+
+    hwloc_bitmap_free(main_threads_set);
+    hwloc_bitmap_free(helper_cpu_set);
 #endif
 
     return nullptr;
