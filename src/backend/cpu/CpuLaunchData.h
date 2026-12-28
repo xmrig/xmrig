@@ -33,6 +33,10 @@
 #include "crypto/common/Nonce.h"
 
 
+#include <memory>
+#include <vector>
+
+
 namespace xmrig {
 
 
@@ -44,7 +48,9 @@ class Miner;
 class CpuLaunchData
 {
 public:
-    CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const std::vector<int64_t>& affinities);
+    using Affinities = std::shared_ptr<const std::vector<int64_t>>;
+
+    CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const Affinities &affinities);
 
     bool isEqual(const CpuLaunchData &other) const;
     CnHash::AlgoVariant av() const;
@@ -66,7 +72,7 @@ public:
     const Miner *miner;
     const size_t threads;
     const uint32_t intensity;
-    const std::vector<int64_t> affinities;
+    const Affinities affinities;
 };
 
 
