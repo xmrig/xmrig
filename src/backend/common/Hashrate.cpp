@@ -100,6 +100,7 @@ rapidjson::Value xmrig::Hashrate::toJSON(rapidjson::Document &doc) const
     auto &allocator = doc.GetAllocator();
 
     Value out(kArrayType);
+    out.Reserve(3, allocator);
     out.PushBack(normalize(calc(ShortInterval)),  allocator);
     out.PushBack(normalize(calc(MediumInterval)), allocator);
     out.PushBack(normalize(calc(LargeInterval)),  allocator);
@@ -114,6 +115,7 @@ rapidjson::Value xmrig::Hashrate::toJSON(size_t threadId, rapidjson::Document &d
     auto &allocator = doc.GetAllocator();
 
     Value out(kArrayType);
+    out.Reserve(3, allocator);
     out.PushBack(normalize(calc(threadId, ShortInterval)),  allocator);
     out.PushBack(normalize(calc(threadId, MediumInterval)), allocator);
     out.PushBack(normalize(calc(threadId, LargeInterval)),  allocator);
