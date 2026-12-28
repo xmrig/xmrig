@@ -194,16 +194,13 @@ public:
                 continue;
             }
 
+            threads.Reserve(threads.Size() + static_cast<SizeType>(hr->threads()), allocator);
             for (size_t i = 0; i < hr->threads(); i++) {
-                Value thread(kArrayType);
-                thread.PushBack(Hashrate::normalize(hr->calc(i, Hashrate::ShortInterval)),  allocator);
-                thread.PushBack(Hashrate::normalize(hr->calc(i, Hashrate::MediumInterval)), allocator);
-                thread.PushBack(Hashrate::normalize(hr->calc(i, Hashrate::LargeInterval)),  allocator);
-
-                threads.PushBack(thread, allocator);
+                threads.PushBack(hr->toJSON(i, doc), allocator);
             }
         }
 
+        total.Reserve(3, allocator);
         total.PushBack(Hashrate::normalize(t[0]),  allocator);
         total.PushBack(Hashrate::normalize(t[1]), allocator);
         total.PushBack(Hashrate::normalize(t[2]),  allocator);

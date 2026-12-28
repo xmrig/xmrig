@@ -446,6 +446,7 @@ rapidjson::Value xmrig::CpuBackend::toJSON(rapidjson::Document &doc) const
     out.AddMember("hashrate", hashrate()->toJSON(doc), allocator);
 
     Value threads(kArrayType);
+    threads.Reserve(static_cast<SizeType>(d_ptr->threads.size()), allocator);
 
     size_t i = 0;
     for (const CpuLaunchData &data : d_ptr->threads) {
