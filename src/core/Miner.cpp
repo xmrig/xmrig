@@ -513,13 +513,15 @@ void xmrig::Miner::pause()
 
 void xmrig::Miner::setEnabled(bool enabled)
 {
+    // Remember a refused resume too, it takes effect when the battery power is no longer used
+    d_ptr->manual_pause = !enabled;
+
     if (d_ptr->controller->config()->isPauseOnBattery() && d_ptr->battery_power && enabled) {
         LOG_INFO("%s " YELLOW_BOLD("can't resume while on battery power"), Tags::miner());
 
         return;
     }
 
-    d_ptr->manual_pause = !enabled;
     applyEnabled(enabled);
 }
 
