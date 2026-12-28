@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -57,6 +57,12 @@ bool xmrig::AutoClient::parseLogin(const rapidjson::Value &result, int *code)
 
     try {
         setExtraNonce(Json::getValue(result, "extra_nonce"));
+
+#       ifdef XMRIG_ALGO_GHOSTRIDER
+        if (algo.family() == Algorithm::GHOSTRIDER) {
+            setExtraNonce2Size(Json::getUint64(result, "extra_nonce2_size"));
+        }
+#       endif
     } catch (const std::exception &ex) {
         *code = 6;
         return false;
@@ -64,12 +70,6 @@ bool xmrig::AutoClient::parseLogin(const rapidjson::Value &result, int *code)
 
     m_mode = ETH_MODE;
     setAlgo(algo);
-
-#   ifdef XMRIG_ALGO_GHOSTRIDER
-    if (algo.family() == Algorithm::GHOSTRIDER) {
-        setExtraNonce2Size(Json::getUint64(result, "extra_nonce2_size"));
-    }
-#   endif
 
     return true;
 }

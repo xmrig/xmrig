@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -16,7 +16,9 @@
  *   along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include <cinttypes>
+#include <cstring>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -78,7 +80,7 @@ int64_t xmrig::EthStratumClient::submit(const JobResult& result)
 
 #   ifdef XMRIG_ALGO_GHOSTRIDER
     if (m_pool.algorithm().id() == Algorithm::GHOSTRIDER_RTM) {
-        params.PushBack(Value("00000000000000000000000000000000", static_cast<uint32_t>(m_extraNonce2Size * 2)), allocator);
+        params.PushBack(Value(std::string(static_cast<size_t>(m_extraNonce2Size * 2), '0').c_str(), allocator), allocator);
         params.PushBack(Value(m_ntime.data(), allocator), allocator);
 
         std::stringstream s;
@@ -192,7 +194,11 @@ void xmrig::EthStratumClient::parseNotification(const char *method, const rapidj
             return;
         }
 
-        setExtraNonce(arr[0]);
+        try {
+            setExtraNonce(arr[0]);
+        } catch (const std::exception &ex) {
+            LOG_ERR("%s " RED("invalid mining.set_extranonce notification: %s"), tag(), ex.what());
+        }
     }
 
 #   ifdef XMRIG_ALGO_GHOSTRIDER
@@ -266,6 +272,12 @@ void xmrig::EthStratumClient::parseNotification(const char *method, const rapidj
                 return;
             }
 
+            // The extra nonce is part of the merkle tree root, a job can't be used until the pool sends it
+            if (m_extraNonce.second.isNull()) {
+                LOG_ERR("%s " RED("invalid mining.notify notification: extra nonce is not set"), tag());
+                return;
+            }
+
             // Version
             s << arr[5].GetString();
 
@@ -280,12 +292,20 @@ void xmrig::EthStratumClient::parseNotification(const char *method, const rapidj
 
             uint8_t merkle_root[64];
 
+            // Version, inputs count, previous output, script length and height
+            static constexpr size_t kMinCoinbaseSize = 4 + 1 + 36 + 1 + 5;
+
             Buffer buf = Cvt::fromHex(blob.c_str(), blob.length());
+            if (buf.size() < kMinCoinbaseSize) {
+                LOG_ERR("%s " RED("invalid mining.notify notification: invalid coinbase"), tag());
+                return;
+            }
 
             // Get height from coinbase
             {
+                // Up to 5 bytes after "p" are used below
                 uint8_t* p = buf.data() + 32;
-                uint8_t* m = p + 128;
+                uint8_t* m = buf.data() + std::min<size_t>(32 + 128, buf.size() - 5);
 
                 while ((p < m) && (*p != 0xff)) ++p;
                 while ((p < m) && (*p == 0xff)) ++p;
@@ -342,6 +362,11 @@ void xmrig::EthStratumClient::parseNotification(const char *method, const rapidj
 
             // Invert byte order (no idea why, but it's done in Bitcoin's Stratum)
             buf = Cvt::fromHex(blob.c_str(), blob.length());
+            if (buf.empty()) {
+                LOG_ERR("%s " RED("invalid mining.notify notification: invalid block header"), tag());
+                return;
+            }
+
             for (size_t i = 0; i < 80; i += sizeof(uint32_t)) {
                 uint32_t& k = *reinterpret_cast<uint32_t*>(buf.data() + i);
                 if ((i < 36) || (i >= 68)) {
@@ -356,6 +381,11 @@ void xmrig::EthStratumClient::parseNotification(const char *method, const rapidj
         else
 #       endif
         {
+            if (!arr[1].IsString() || !arr[3].IsString() || !arr[5].IsUint64()) {
+                LOG_ERR("%s " RED("invalid mining.notify notification: invalid param array"), tag());
+                return;
+            }
+
             // header hash (32 bytes)
             s << arr[1].GetString();
 
@@ -413,7 +443,7 @@ void xmrig::EthStratumClient::parseNotification(const char *method, const rapidj
 void xmrig::EthStratumClient::setExtraNonce(const rapidjson::Value &nonce)
 {
     if (!nonce.IsString()) {
-        throw std::runtime_error("invalid mining.subscribe response: extra nonce is not a string");
+        throw std::runtime_error("extra nonce is not a string");
     }
 
     const char *s = nonce.GetString();
@@ -426,11 +456,15 @@ void xmrig::EthStratumClient::setExtraNonce(const rapidjson::Value &nonce)
     }
 
     if (len & 1) {
-        throw std::runtime_error("invalid mining.subscribe response: extra nonce has an odd number of hex chars");
+        throw std::runtime_error("extra nonce has an odd number of hex chars");
     }
 
     if (len > 8) {
-        throw std::runtime_error("Invalid mining.subscribe response: extra nonce is too long");
+        throw std::runtime_error("extra nonce is too long");
+    }
+
+    if (strspn(s, "0123456789abcdefABCDEF") != len) {
+        throw std::runtime_error("extra nonce is not a hex string");
     }
 
     std::string extra_nonce_str(s);
@@ -440,6 +474,20 @@ void xmrig::EthStratumClient::setExtraNonce(const rapidjson::Value &nonce)
 
     m_extraNonce = { std::stoull(extra_nonce_str, nullptr, 16), s };
 }
+
+
+#ifdef XMRIG_ALGO_GHOSTRIDER
+void xmrig::EthStratumClient::setExtraNonce2Size(uint64_t size)
+{
+    static constexpr uint64_t kMaxExtraNonce2Size = 16;
+
+    if (size > kMaxExtraNonce2Size) {
+        throw std::runtime_error("extra nonce 2 is too long");
+    }
+
+    m_extraNonce2Size = size;
+}
+#endif
 
 
 const char *xmrig::EthStratumClient::errorMessage(const rapidjson::Value &error)
@@ -523,20 +571,20 @@ void xmrig::EthStratumClient::onSubscribeResponse(const rapidjson::Value &result
 
     try {
         if (!result.IsArray()) {
-            throw std::runtime_error("invalid mining.subscribe response: result is not an array");
+            throw std::runtime_error("result is not an array");
         }
 
         auto arr = result.GetArray();
 
         if (arr.Size() <= 1) {
-            throw std::runtime_error("invalid mining.subscribe response: result array is too short");
+            throw std::runtime_error("result array is too short");
         }
 
         setExtraNonce(arr[1]);
 
 #       ifdef XMRIG_ALGO_GHOSTRIDER
         if ((arr.Size() > 2) && (arr[2].IsUint())) {
-            m_extraNonce2Size = arr[2].GetUint();
+            setExtraNonce2Size(arr[2].GetUint());
         }
 #       endif
 
@@ -548,7 +596,7 @@ void xmrig::EthStratumClient::onSubscribeResponse(const rapidjson::Value &result
             send(doc);
         }
     } catch (const std::exception &ex) {
-        LOG_ERR("%s " RED("%s"), tag(), ex.what());
+        LOG_ERR("%s " RED("invalid mining.subscribe response: %s"), tag(), ex.what());
 
         m_extraNonce = { 0, {} };
     }
