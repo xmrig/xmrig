@@ -23,6 +23,7 @@
 #include "base/io/json/Json.h"
 
 #include <algorithm>
+#include <utility>
 
 
 namespace xmrig {
@@ -112,12 +113,21 @@ std::vector<xmrig::CpuLaunchData> xmrig::CpuConfig::get(const Miner *miner, cons
     const size_t count = threads.count();
     out.reserve(count);
 
-    std::vector<int64_t> affinities;
-    affinities.reserve(count);
+    CpuLaunchData::Affinities affinities;
 
-    for (const auto& thread : threads.data()) {
-        affinities.emplace_back(thread.affinity());
+#   ifdef XMRIG_ALGO_GHOSTRIDER
+    // GhostRider helpers need the same list of CPUs occupied by the main threads.
+    if (algorithm.family() == Algorithm::GHOSTRIDER) {
+        auto list = std::make_shared<std::vector<int64_t>>();
+        list->reserve(count);
+
+        for (const auto &thread : threads.data()) {
+            list->emplace_back(thread.affinity());
+        }
+
+        affinities = std::move(list);
     }
+#   endif
 
     for (const auto &thread : threads.data()) {
         out.emplace_back(miner, algorithm, *this, thread, count, affinities);
