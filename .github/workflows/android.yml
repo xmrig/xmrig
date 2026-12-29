@@ -2,10 +2,10 @@ name: Android Build & Release
 
 on:
   push:
-    branches: [ main, master, port_xmrig_android ]
+    branches: [ android, main, master, port_xmrig_android ]
     tags: [ 'android-v*' ]
   pull_request:
-    branches: [ main, master, port_xmrig_android ]
+    branches: [ android, main, master, port_xmrig_android ]
   workflow_dispatch:
 
 permissions:
