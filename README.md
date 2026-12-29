@@ -14,7 +14,8 @@
 ## Download / 下载安装
 
 - **Latest Release APK (`arm64-v8a`, Android 8.0+ / API 26+)**: [GitHub Releases](https://github.com/KD-xiong/xmrig/releases)
-- Verify the downloaded APK against the accompanying `.sha256` checksum file before sideloading.
+- **Prebuilt JNI Shared Library (`libxmrig.so`, `arm64-v8a`)**: Also published in [GitHub Releases](https://github.com/KD-xiong/xmrig/releases) — see **[`doc/ANDROID_JNI.md`](doc/ANDROID_JNI.md)** for the full exported JNI symbol list and Kotlin/Java integration guide.
+- Verify the downloaded files against the accompanying `.sha256` checksum files before use.
 
 ---
 

@@ -79,20 +79,23 @@ jobs:
         run: |
           ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
 
-      - name: Verify 16KB ELF alignment on libxmrig.so
+      - name: Verify 16KB ELF alignment & stage libxmrig.so
         run: |
           SO_PATH=$(find android/app/build/intermediates/stripped_native_libs/release -name "libxmrig.so" | head -n 1)
           echo "Inspecting: $SO_PATH"
           "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -l "$SO_PATH" | grep LOAD
           "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -l "$SO_PATH" | grep LOAD | grep -q "0x4000"
+          mkdir -p android/app/build/outputs/jni
+          cp "$SO_PATH" android/app/build/outputs/jni/libxmrig-arm64-v8a.so
 
-      - name: Upload APK artifacts
+      - name: Upload APK & JNI artifacts
         uses: actions/upload-artifact@v4
         with:
           name: xmrig-android-apks
           path: |
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/jni/libxmrig-arm64-v8a.so
           retention-days: 30
 
       - name: Publish GitHub Release on android-v* tag
@@ -101,5 +104,6 @@ jobs:
         with:
           files: |
             android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/jni/libxmrig-arm64-v8a.so
           generate_release_notes: true
           make_latest: true

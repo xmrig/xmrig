@@ -50,6 +50,10 @@ Set the following environment variables before running `:app:assembleRelease`:
 
 If unset, Release builds fall back to the local debug signing key for convenient sideload testing.
 
+## JNI Shared Library Integration (`libxmrig.so`)
+
+If you want to embed the prebuilt `libxmrig.so` (`arm64-v8a`) directly in another Android app, see **[`doc/ANDROID_JNI.md`](../doc/ANDROID_JNI.md)** for the complete exported JNI symbol table, callback contract, ProGuard rules, and Kotlin/Java usage examples.
+
 ## License
 
 Licensed under **GPL-3.0**, matching upstream [XMRig](https://github.com/xmrig/xmrig).
