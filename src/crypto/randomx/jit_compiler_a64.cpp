@@ -805,7 +805,10 @@ void JitCompilerA64::emitAddImmediate(uint32_t dst, uint32_t src, uint32_t imm, 
 		const uint32_t lo = mag & ((1u << 12) - 1);
 		const uint32_t hi = mag >> 12;
 
-		if (lo && hi) {
+		if (lo && hi && dst != src && mag < (1u << 16)) {
+			emit32(ARMV8A::MOVZ | dst | (mag << 5), code, k);
+			emit32((simm < 0 ? ARMV8A::SUB : ARMV8A::ADD) | dst | (src << 5) | (dst << 16), code, k);
+		} else if (lo && hi) {
 			emit32(opLo | dst | (src << 5) | (lo << 10), code, k);
 			emit32(opHi | dst | (dst << 5) | (hi << 10), code, k);
 		} else if (lo) {
@@ -826,6 +829,13 @@ void JitCompilerA64::emitAddImmediate(uint32_t dst, uint32_t src, uint32_t imm, 
 	codePos = k;
 }
 
+static inline uint32_t scratchpadOffset(uint32_t imm, uint32_t size)
+{
+	// The address mask makes offset and offset - size equivalent.
+	const uint32_t offset = imm & (size - 1);
+	return offset < size / 2 ? offset : offset - size;
+}
+
 template<uint32_t tmp_reg>
 void JitCompilerA64::emitMemLoad(uint32_t dst, uint32_t src, Instruction& instr, uint8_t* code, uint32_t& codePos)
 {
@@ -835,7 +845,7 @@ void JitCompilerA64::emitMemLoad(uint32_t dst, uint32_t src, Instruction& instr,
 
 	if (src != dst)
 	{
-		imm &= instr.getModMem() ? (RandomX_CurrentConfig.ScratchpadL1_Size - 1) : (RandomX_CurrentConfig.ScratchpadL2_Size - 1);
+		imm = scratchpadOffset(imm, instr.getModMem() ? RandomX_CurrentConfig.ScratchpadL1_Size : RandomX_CurrentConfig.ScratchpadL2_Size);
 		uint32_t t = 0x927d0000 | tmp_reg | (tmp_reg << 5);
 		if (imm)
 			emitAddImmediate(tmp_reg, src, imm, code, k);
@@ -877,7 +887,7 @@ void JitCompilerA64::emitMemLoadFP(uint32_t src, Instruction& instr, uint8_t* co
 	uint32_t imm = instr.getImm32();
 	constexpr uint32_t tmp_reg = 19;
 
-	imm &= instr.getModMem() ? (RandomX_CurrentConfig.ScratchpadL1_Size - 1) : (RandomX_CurrentConfig.ScratchpadL2_Size - 1);
+	imm = scratchpadOffset(imm, instr.getModMem() ? RandomX_CurrentConfig.ScratchpadL1_Size : RandomX_CurrentConfig.ScratchpadL2_Size);
 	uint32_t t = 0x927d0000 | tmp_reg | (tmp_reg << 5);
 	if (imm)
 		emitAddImmediate(tmp_reg, src, imm, code, k);
@@ -889,8 +899,8 @@ void JitCompilerA64::emitMemLoadFP(uint32_t src, Instruction& instr, uint8_t* co
 
 	emit32(instr.getModMem() ? andInstrL1 : andInstrL2, code, k);
 
-	// ldr tmp_reg_fp, [x2, tmp_reg]
-	emit32(0x3ce06800 | tmp_reg_fp | (2 << 5) | (tmp_reg << 16), code, k);
+	// SXTL consumes two 32-bit integers from the low half of the vector.
+	emit32(0xfc606800 | tmp_reg_fp | (2 << 5) | (tmp_reg << 16), code, k);
 
 	// sxtl.2d	tmp_reg_fp, tmp_reg_fp
 	emit32(0x0f20a400 | tmp_reg_fp | (tmp_reg_fp << 5), code, k);
@@ -1422,9 +1432,9 @@ void JitCompilerA64::h_ISTORE(Instruction& instr, uint32_t& codePos)
 	uint32_t imm = instr.getImm32();
 
 	if (instr.getModCond() < StoreL3Condition)
-		imm &= instr.getModMem() ? (RandomX_CurrentConfig.ScratchpadL1_Size - 1) : (RandomX_CurrentConfig.ScratchpadL2_Size - 1);
+		imm = scratchpadOffset(imm, instr.getModMem() ? RandomX_CurrentConfig.ScratchpadL1_Size : RandomX_CurrentConfig.ScratchpadL2_Size);
 	else
-		imm &= RandomX_CurrentConfig.ScratchpadL3_Size - 1;
+		imm = scratchpadOffset(imm, RandomX_CurrentConfig.ScratchpadL3_Size);
 
 	uint32_t t = 0x927d0000 | tmp_reg | (tmp_reg << 5);
 	if (imm)

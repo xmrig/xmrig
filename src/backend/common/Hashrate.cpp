@@ -1,7 +1,7 @@
 /* XMRig
  * Copyright (c) 2017-2018 XMR-Stak    <https://github.com/fireice-uk>, <https://github.com/psychocrypt>
- * Copyright (c) 2018-2020 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2020 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -100,6 +100,7 @@ rapidjson::Value xmrig::Hashrate::toJSON(rapidjson::Document &doc) const
     auto &allocator = doc.GetAllocator();
 
     Value out(kArrayType);
+    out.Reserve(3, allocator);
     out.PushBack(normalize(calc(ShortInterval)),  allocator);
     out.PushBack(normalize(calc(MediumInterval)), allocator);
     out.PushBack(normalize(calc(LargeInterval)),  allocator);
@@ -114,6 +115,7 @@ rapidjson::Value xmrig::Hashrate::toJSON(size_t threadId, rapidjson::Document &d
     auto &allocator = doc.GetAllocator();
 
     Value out(kArrayType);
+    out.Reserve(3, allocator);
     out.PushBack(normalize(calc(threadId, ShortInterval)),  allocator);
     out.PushBack(normalize(calc(threadId, MediumInterval)), allocator);
     out.PushBack(normalize(calc(threadId, LargeInterval)),  allocator);
@@ -130,47 +132,46 @@ std::pair<bool, double> xmrig::Hashrate::hashrate(size_t index, size_t ms) const
         return { false, 0.0 };
     }
 
-    uint64_t earliestHashCount = 0;
-    uint64_t earliestStamp     = 0;
-    bool haveFullSet           = false;
+    const uint64_t limit = Chrono::steadyMSecs() - ms;
+    const auto *timestamps = m_timestamps[index];
+    const auto *counts     = m_counts[index];
 
-    const uint64_t timeStampLimit = xmrig::Chrono::steadyMSecs() - ms;
-    uint64_t* timestamps          = m_timestamps[index];
-    uint64_t* counts              = m_counts[index];
+    // The ring is in chronological order starting at the next write position.
+    size_t lo = m_top[index];
+    size_t hi = lo + kBucketSize - 1;
+    const size_t latest = hi & kBucketMask;
 
-    const size_t idx_start  = (m_top[index] - 1) & kBucketMask;
-    size_t idx              = idx_start;
-
-    uint64_t lastestStamp   = timestamps[idx];
-    uint64_t lastestHashCnt = counts[idx];
-
-    do {
-        if (timestamps[idx] < timeStampLimit) {
-            haveFullSet = (timestamps[idx] != 0);
-            if (idx != idx_start) {
-                idx = (idx + 1) & kBucketMask;
-                earliestStamp = timestamps[idx];
-                earliestHashCount = counts[idx];
-            }
-            break;
-        }
-        idx = (idx - 1) & kBucketMask;
-    } while (idx != idx_start);
-
-    if (!haveFullSet || earliestStamp == 0 || lastestStamp == 0) {
+    if (timestamps[lo] >= limit || timestamps[latest] < limit) {
         return { false, 0.0 };
     }
 
-    if (lastestHashCnt == earliestHashCount) {
+    // Keep lo outside the interval and hi inside it, including exact matches.
+    while (hi - lo > 1) {
+        const size_t mid = (lo + hi) / 2;
+        if (timestamps[mid & kBucketMask] < limit) {
+            lo = mid;
+        }
+        else {
+            hi = mid;
+        }
+    }
+
+    if (timestamps[lo & kBucketMask] == 0) {
+        return { false, 0.0 };
+    }
+
+    const size_t earliest = hi & kBucketMask;
+
+    if (counts[latest] == counts[earliest]) {
         return { true, 0.0 };
     }
 
-    if (lastestStamp == earliestStamp) {
+    if (timestamps[latest] == timestamps[earliest]) {
         return { false, 0.0 };
     }
 
-    const auto hashes = static_cast<double>(lastestHashCnt - earliestHashCount);
-    const auto time   = static_cast<double>(lastestStamp - earliestStamp);
+    const auto hashes = static_cast<double>(counts[latest] - counts[earliest]);
+    const auto time   = static_cast<double>(timestamps[latest] - timestamps[earliest]);
 
     const auto hr = hashes * 1000.0 / time;
 

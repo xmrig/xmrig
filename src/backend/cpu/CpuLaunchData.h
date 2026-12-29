@@ -6,8 +6,8 @@
  * Copyright 2016      Jay D Dee   <jayddee246@gmail.com>
  * Copyright 2017-2018 XMR-Stak    <https://github.com/fireice-uk>, <https://github.com/psychocrypt>
  * Copyright 2018      Lee Clagett <https://github.com/vtnerd>
- * Copyright 2018-2020 SChernykh   <https://github.com/SChernykh>
- * Copyright 2016-2020 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -33,8 +33,11 @@
 #include "crypto/common/Nonce.h"
 
 
+#include <memory>
+#include <vector>
+
+
 #ifdef XMRIG_ARM64_RX_PAIR
-#   include <memory>
 #   include <mutex>
 #endif
 
@@ -65,7 +68,9 @@ private:
 class CpuLaunchData
 {
 public:
-    CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const std::vector<int64_t>& affinities);
+    using Affinities = std::shared_ptr<const std::vector<int64_t>>;
+
+    CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const Affinities &affinities);
 
     bool isEqual(const CpuLaunchData &other) const;
     CnHash::AlgoVariant av() const;
@@ -87,7 +92,7 @@ public:
     const Miner *miner;
     const size_t threads;
     uint32_t intensity;
-    const std::vector<int64_t> affinities;
+    const Affinities affinities;
 
 #   ifdef XMRIG_ARM64_RX_PAIR
     std::shared_ptr<RxJobProgress> rxJob;

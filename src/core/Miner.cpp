@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -194,16 +194,13 @@ public:
                 continue;
             }
 
+            threads.Reserve(threads.Size() + static_cast<SizeType>(hr->threads()), allocator);
             for (size_t i = 0; i < hr->threads(); i++) {
-                Value thread(kArrayType);
-                thread.PushBack(Hashrate::normalize(hr->calc(i, Hashrate::ShortInterval)),  allocator);
-                thread.PushBack(Hashrate::normalize(hr->calc(i, Hashrate::MediumInterval)), allocator);
-                thread.PushBack(Hashrate::normalize(hr->calc(i, Hashrate::LargeInterval)),  allocator);
-
-                threads.PushBack(thread, allocator);
+                threads.PushBack(hr->toJSON(i, doc), allocator);
             }
         }
 
+        total.Reserve(3, allocator);
         total.PushBack(Hashrate::normalize(t[0]),  allocator);
         total.PushBack(Hashrate::normalize(t[1]), allocator);
         total.PushBack(Hashrate::normalize(t[2]),  allocator);
@@ -373,7 +370,7 @@ public:
     bool battery_power  = false;
     bool user_active    = false;
     bool enabled        = true;
-    int32_t auto_pause = 0;
+    bool manual_pause   = false;
     bool reset          = true;
     Controller *controller;
     Job job;
@@ -516,13 +513,22 @@ void xmrig::Miner::pause()
 
 void xmrig::Miner::setEnabled(bool enabled)
 {
-    if (d_ptr->enabled == enabled) {
-        return;
-    }
+    // Remember a refused resume too, it takes effect when the battery power is no longer used
+    d_ptr->manual_pause = !enabled;
 
     if (d_ptr->controller->config()->isPauseOnBattery() && d_ptr->battery_power && enabled) {
         LOG_INFO("%s " YELLOW_BOLD("can't resume while on battery power"), Tags::miner());
 
+        return;
+    }
+
+    applyEnabled(enabled);
+}
+
+
+void xmrig::Miner::applyEnabled(bool enabled)
+{
+    if (d_ptr->enabled == enabled) {
         return;
     }
 
@@ -679,23 +685,21 @@ void xmrig::Miner::onTimer(const Timer *)
 
     d_ptr->ticks++;
 
-    auto autoPause = [this](bool &state, bool pause, const char *pauseMessage, const char *activeMessage)
-    {
-        if ((pause && !state) || (!pause && state)) {
-            LOG_INFO("%s %s", Tags::miner(), pause ? pauseMessage : activeMessage);
+    const bool battery = config->isPauseOnBattery() && Platform::isOnBatteryPower();
+    const bool active  = config->isPauseOnActive() && Platform::isUserActive(config->idleTime());
 
-            state = pause;
-            d_ptr->auto_pause += pause ? 1 : -1;
-            setEnabled(d_ptr->auto_pause == 0);
+    if (battery != d_ptr->battery_power || active != d_ptr->user_active) {
+        if (battery != d_ptr->battery_power && config->isPauseOnBattery()) {
+            LOG_INFO("%s %s", Tags::miner(), battery ? YELLOW_BOLD("on battery power") : GREEN_BOLD("on AC power"));
         }
-    };
 
-    if (config->isPauseOnBattery()) {
-        autoPause(d_ptr->battery_power, Platform::isOnBatteryPower(), YELLOW_BOLD("on battery power"), GREEN_BOLD("on AC power"));
-    }
+        if (active != d_ptr->user_active && config->isPauseOnActive()) {
+            LOG_INFO("%s %s", Tags::miner(), active ? YELLOW_BOLD("user active") : GREEN_BOLD("user inactive"));
+        }
 
-    if (config->isPauseOnActive()) {
-        autoPause(d_ptr->user_active, Platform::isUserActive(config->idleTime()), YELLOW_BOLD("user active"), GREEN_BOLD("user inactive"));
+        d_ptr->battery_power = battery;
+        d_ptr->user_active   = active;
+        applyEnabled(!d_ptr->manual_pause && !battery && !active);
     }
 
     if (stopMiner) {

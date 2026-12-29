@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright 2018-2023 SChernykh   <https://github.com/SChernykh>
- * Copyright 2016-2023 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -336,7 +336,9 @@ void benchmark()
 
         const CnHash::AlgoVariant* av = Cpu::info()->hasAES() ? av_hw_aes : av_soft_aes;
 
-        uint8_t buf[80];
+        // Up to 4 hashes are calculated at once, each one needs its own input
+        static constexpr size_t kBlobSize = 80;
+        uint8_t buf[kBlobSize * 4] = {};
         uint8_t hash[32 * 8];
 
         LOG_VERBOSE("%24s |  N  | Hashrate", "Algorithm");
@@ -362,7 +364,7 @@ void benchmark()
                         break;
                     }
 
-                    f(buf, sizeof(buf), hash, ctx, 0);
+                    f(buf, kBlobSize, hash, ctx, 0);
 
                     const double dt = Chrono::highResolutionMSecs() - t1;
                     if (dt < min_dt) {
@@ -411,8 +413,8 @@ void benchmark()
                         break;
                     }
 
-                    helper->launch_task([&f, &buf, &hash, &ctx, &step]() { f(buf, sizeof(buf), hash + step * 32, ctx + step, 0); });
-                    f(buf, sizeof(buf), hash, ctx, 0);
+                    helper->launch_task([&f, &buf, &hash, &ctx, &step]() { f(buf, kBlobSize, hash + step * 32, ctx + step, 0); });
+                    f(buf, kBlobSize, hash, ctx, 0);
                     helper->wait();
 
                     const double dt = Chrono::highResolutionMSecs() - t1;
@@ -543,10 +545,14 @@ HelperThread* create_helper_thread(int64_t cpu_index, int priority, const std::v
             });
 
             if (hwloc_bitmap_weight(helper_cpu_set) > 0) {
+                hwloc_bitmap_free(main_threads_set);
                 return new HelperThread(helper_cpu_set, priority, is8MB);
             }
         }
     }
+
+    hwloc_bitmap_free(main_threads_set);
+    hwloc_bitmap_free(helper_cpu_set);
 #endif
 
     return nullptr;
