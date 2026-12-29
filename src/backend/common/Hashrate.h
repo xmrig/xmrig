@@ -39,6 +39,7 @@ public:
     XMRIG_DISABLE_COPY_MOVE_DEFAULT(Hashrate)
 
     enum Intervals : size_t {
+        SampleInterval = 500,
         ShortInterval  = 10000,
         MediumInterval = 60000,
         LargeInterval  = 900000
@@ -67,8 +68,10 @@ private:
     std::pair<bool, double> hashrate(size_t index, size_t ms) const;
     void addData(size_t index, uint64_t count, uint64_t timestamp);
 
-    constexpr static size_t kBucketSize = 2 << 11;
+    constexpr static size_t kBucketSize = 1U << 11;
     constexpr static size_t kBucketMask = kBucketSize - 1;
+
+    static_assert((kBucketSize - 1) * SampleInterval > LargeInterval, "Hashrate history must start before the longest interval");
 
     size_t m_threads;
     uint32_t* m_top;
