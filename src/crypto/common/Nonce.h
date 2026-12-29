@@ -21,6 +21,7 @@
 
 
 #include <atomic>
+#include <cstdint>
 
 
 namespace xmrig {
@@ -40,14 +41,15 @@ public:
     static inline bool isOutdated(Backend backend, uint64_t sequence)   { return m_sequence[backend].load(std::memory_order_relaxed) != sequence; }
     static inline bool isPaused()                                       { return m_paused.load(std::memory_order_relaxed); }
     static inline uint64_t sequence(Backend backend)                    { return m_sequence[backend].load(std::memory_order_relaxed); }
-    static inline void pause(bool paused)                               { m_paused = paused; }
     static inline void reset(uint8_t index)                             { m_nonces[index] = 0; }
-    static inline void stop(Backend backend)                            { m_sequence[backend] = 0; }
     static inline void touch(Backend backend)                           { m_sequence[backend]++; }
 
     static bool next(uint8_t index, uint32_t *nonce, uint32_t reserveCount, uint64_t mask);
+    static void pause(bool paused);
     static void stop();
+    static void stop(Backend backend);
     static void touch();
+    static void waitForResume(Backend backend);
 
 private:
     static std::atomic<bool> m_paused;

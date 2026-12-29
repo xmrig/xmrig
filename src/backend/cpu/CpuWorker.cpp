@@ -244,10 +244,7 @@ void xmrig::CpuWorker<N>::start()
 {
     while (const auto sequence = Nonce::sequence(Nonce::CPU)) {
         if (Nonce::isPaused()) {
-            do {
-                std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            }
-            while (Nonce::isPaused() && Nonce::sequence(Nonce::CPU) > 0);
+            Nonce::waitForResume(Nonce::CPU);
 
             continue;
         }
