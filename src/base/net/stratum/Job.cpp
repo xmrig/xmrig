@@ -148,7 +148,7 @@ bool xmrig::Job::setTarget(const char *target)
     }
 
     memset(m_rawTarget, 0, sizeof(m_rawTarget));
-    memcpy(m_rawTarget, target, size);
+    memcpy(m_rawTarget, strcmp(target, "00000000") == 0 ? "01000000" : target, size);
 #   endif
 
     return true;
