@@ -133,7 +133,7 @@ public:
 
         if (ticks == 0) {
             ticks++;
-            timer->start(500, 500);
+            timer->start(Hashrate::SampleInterval, Hashrate::SampleInterval);
         }
     }
 
