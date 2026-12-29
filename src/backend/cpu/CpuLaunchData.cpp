@@ -54,6 +54,7 @@ bool xmrig::CpuLaunchData::isEqual(const CpuLaunchData &other) const
             && assembly         == other.assembly
             && hugePages        == other.hugePages
             && hwAES            == other.hwAES
+            && yield            == other.yield
             && intensity        == other.intensity
             && priority         == other.priority
             && affinity         == other.affinity
