@@ -15,7 +15,11 @@ if (WITH_TLS)
     endif()
 
 
-    find_package(OpenSSL)
+    if (OPENSSL_LIBRARIES AND OPENSSL_INCLUDE_DIR)
+        set(OPENSSL_FOUND TRUE)
+    else()
+        find_package(OpenSSL)
+    endif()
 
     if (OPENSSL_FOUND)
         set(TLS_SOURCES

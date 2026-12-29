@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XMRig Android</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_profiles">Profiles</string>
+    <string name="nav_logs">Logs</string>
+    <string name="nav_bench_settings">Bench &amp; Settings</string>
+
+    <!-- States -->
+    <string name="state_idle">Idle</string>
+    <string name="state_starting">Starting</string>
+    <string name="state_running">Mining</string>
+    <string name="state_paused">Paused</string>
+    <string name="state_stopping">Stopping</string>
+    <string name="state_error">Error</string>
+
+    <!-- Pause reasons -->
+    <string name="pause_reason_none">Running</string>
+    <string name="pause_reason_user">Paused by user</string>
+    <string name="pause_reason_thermal">Paused: Device temperature too high</string>
+    <string name="pause_reason_battery_low">Paused: Low battery</string>
+    <string name="pause_reason_not_charging">Paused: Waiting for charger</string>
+    <string name="pause_reason_no_wifi">Paused: Waiting for Wi-Fi</string>
+
+    <!-- Actions -->
+    <string name="action_start">Start Mining</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_export">Export</string>
+    <string name="action_import">Import</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_name">XMRig Mining Service</string>
+    <string name="notif_channel_desc">Persistent notification displaying live hashrate and controls while mining</string>
+    <string name="notif_title_running">Mining • %1$s</string>
+    <string name="notif_title_paused">Paused • %1$s</string>
+    <string name="notif_title_starting">Starting XMRig…</string>
+    <string name="notif_body_stats">%1$s H/s  |  %2$s°C  |  %3$s</string>
+
+    <!-- Dashboard -->
+    <string name="dash_hashrate_current">10s Hashrate</string>
+    <string name="dash_hashrate_60s">60s Avg</string>
+    <string name="dash_hashrate_15m">15m Avg</string>
+    <string name="dash_hashrate_peak">Peak</string>
+    <string name="dash_hashrate_chart">Hashrate Trend</string>
+    <string name="dash_active_profile">Active Profile</string>
+    <string name="dash_no_profile">No profile selected</string>
+    <string name="dash_shares">Shares</string>
+    <string name="dash_difficulty">Difficulty</string>
+    <string name="dash_uptime">Uptime</string>
+    <string name="dash_pool">Pool</string>
+    <string name="dash_algorithm">Algorithm</string>
+    <string name="dash_memory_mode">RandomX Mode</string>
+    <string name="dash_thermal_battery">Temp &amp; Battery</string>
+    <string name="dash_threads">Threads</string>
+    <string name="dash_rss_memory">Engine RAM</string>
+    <string name="dash_configure_wallet_hint">Set your wallet address in Profiles before mining.</string>
+
+    <!-- Profiles -->
+    <string name="profiles_title">Mining Profiles</string>
+    <string name="profiles_new">New Profile</string>
+    <string name="profiles_new_raw">New Raw JSON</string>
+    <string name="profiles_active_badge">ACTIVE</string>
+    <string name="profiles_raw_badge">RAW JSON</string>
+    <string name="profile_name">Profile Name</string>
+    <string name="profile_template">Pool Template</string>
+    <string name="profile_pool_url">Pool URL (host:port)</string>
+    <string name="profile_wallet">Wallet Address</string>
+    <string name="profile_password">Password</string>
+    <string name="profile_rig_id">Rig ID / Worker</string>
+    <string name="profile_algorithm">Algorithm</string>
+    <string name="profile_coin">Coin (optional)</string>
+    <string name="profile_tls">Use TLS / SSL</string>
+    <string name="profile_keepalive">Keepalive</string>
+    <string name="profile_failover_pools">Failover Pools</string>
+    <string name="profile_add_failover">Add Failover Pool</string>
+    <string name="profile_rx_mode">RandomX Memory Mode</string>
+    <string name="profile_cpu_preset">CPU Scheduling</string>
+    <string name="profile_cpu_cores">Core Affinity Binding</string>
+    <string name="profile_mode_form">Form</string>
+    <string name="profile_mode_json">Raw config.json</string>
+    <string name="profile_json_valid">Valid JSON</string>
+    <string name="profile_json_invalid">Invalid JSON: %1$s</string>
+
+    <!-- Logs -->
+    <string name="logs_title">Engine Logs</string>
+    <string name="logs_search_hint">Filter logs…</string>
+    <string name="logs_empty">No logs yet. Start mining or run a benchmark to stream native XMRig logs.</string>
+    <string name="logs_auto_scroll">Auto-scroll</string>
+    <string name="logs_copied">Logs copied to clipboard</string>
+
+    <!-- Benchmark & Settings -->
+    <string name="bench_title">RandomX Benchmark</string>
+    <string name="bench_preset_label">Benchmark Cores</string>
+    <string name="bench_mode_label">Memory Mode</string>
+    <string name="bench_run_250k">250K Fast</string>
+    <string name="bench_run_500k">500K Std</string>
+    <string name="bench_run_1m">1M Official</string>
+    <string name="bench_run_10m">Run 10M Bench</string>
+    <string name="bench_size_hint">Defaults to all cores (MAX) for fair device comparison. 250K ≈ 2–3 min on flagships; 1M matches xmrig.com/benchmark.</string>
+    <string name="bench_running">Benchmark running…</string>
+    <string name="bench_initializing_dataset">Initializing RandomX dataset (%1$s)…</string>
+    <string name="bench_live_rate">Live Rate</string>
+    <string name="bench_peak_rate">Peak</string>
+    <string name="bench_est_remaining">Est. left %1$s</string>
+    <string name="bench_reference_title">RandomX (rx/0) Performance Reference</string>
+    <string name="bench_reference_yours">This Device</string>
+    <string name="bench_reference_live_tag">Live</string>
+    <string name="bench_reference_best_tag">Best %1$dT %2$s</string>
+    <string name="bench_reference_empty_hint">Run a 250K or 1M benchmark to see where your device ranks below.</string>
+    <string name="bench_reference_note" formatted="false">Note: Unrooted Android lacks Huge Pages (0%), costing ~25–35% vs rooted/desktop huge pages. FAST (2.1 GB) is 3–5× faster than LIGHT.</string>
+    <string name="bench_tier_entry">Entry / Eco / Light</string>
+    <string name="bench_tier_mid">Mid-Range Mobile</string>
+    <string name="bench_tier_flagship">Flagship Mobile</string>
+    <string name="bench_tier_top_android">Top-Tier Unrooted Android</string>
+    <string name="bench_tier_laptop">Ultrabook / Apple M-Class</string>
+    <string name="bench_tier_desktop">Desktop Multi-Core Class</string>
+    <string name="bench_ref_mid">Mid-range 8-core / SD 870 (No Root)</string>
+    <string name="bench_ref_sd8g2">Snapdragon 8 Gen 2 (No Root)</string>
+    <string name="bench_ref_sd8g3">Snapdragon 8 Gen 3 (No Root)</string>
+    <string name="bench_ref_d9300">Dimensity 9300+ / 8 Elite (No Root)</string>
+    <string name="bench_ref_m1">Apple M1 / Laptop i5 (Desktop)</string>
+    <string name="bench_ref_r5">Desktop Ryzen 5 5600X (Huge Pages)</string>
+    <string name="bench_verified_badge">Verified</string>
+    <string name="bench_history">Benchmark History</string>
+    <string name="bench_no_history">No benchmark runs recorded yet.</string>
+    <string name="settings_guardrails">Thermal &amp; Power Guardrails</string>
+    <string name="settings_thermal_enable">Thermal Auto-Pause</string>
+    <string name="settings_thermal_pause_temp">Pause Temperature (%1$d°C)</string>
+    <string name="settings_thermal_resume_temp">Resume Temperature (%1$d°C)</string>
+    <string name="settings_charge_only">Mine Only While Charging</string>
+    <string name="settings_low_battery_pause">Low Battery Pause (%1$d%%)</string>
+    <string name="settings_wifi_only">Mine Only On Wi-Fi</string>
+    <string name="settings_background">Background &amp; Unattended</string>
+    <string name="settings_wakelock">Keep CPU Awake (Partial WakeLock)</string>
+    <string name="settings_battery_whitelist">Ignore Battery Optimizations</string>
+    <string name="settings_battery_whitelisted">Already exempted from battery optimization</string>
+    <string name="settings_boot_autostart">Auto-Start Mining on Device Boot</string>
+    <string name="settings_http_api">LAN HTTP API Server</string>
+    <string name="settings_http_enable">Enable HTTP API</string>
+    <string name="settings_http_host">Bind Host (127.0.0.1 or 0.0.0.0)</string>
+    <string name="settings_http_port">Port</string>
+    <string name="settings_http_token">Access Token (optional)</string>
+    <string name="settings_http_restricted">Read-only (Restricted)</string>
+    <string name="settings_appearance">Appearance &amp; Language</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_about">About &amp; License</string>
+    <string name="settings_about_desc">Native Android port of XMRig (GPL-3.0). Donate level set to 0%. Built with NDK JNI, libuv 1.53.0, and LibreSSL 4.2.1.</string>
+</resources>

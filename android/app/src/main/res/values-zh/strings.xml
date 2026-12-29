@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XMRig Android</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">总览</string>
+    <string name="nav_profiles">配置</string>
+    <string name="nav_logs">日志</string>
+    <string name="nav_bench_settings">跑分与设置</string>
+
+    <!-- States -->
+    <string name="state_idle">空闲</string>
+    <string name="state_starting">启动中</string>
+    <string name="state_running">挖矿中</string>
+    <string name="state_paused">已暂停</string>
+    <string name="state_stopping">停止中</string>
+    <string name="state_error">异常</string>
+
+    <!-- Pause reasons -->
+    <string name="pause_reason_none">运行正常</string>
+    <string name="pause_reason_user">用户手动暂停</string>
+    <string name="pause_reason_thermal">已暂停：设备温度过高</string>
+    <string name="pause_reason_battery_low">已暂停：电量过低</string>
+    <string name="pause_reason_not_charging">已暂停：等待连接充电器</string>
+    <string name="pause_reason_no_wifi">已暂停：等待连接 Wi-Fi</string>
+
+    <!-- Actions -->
+    <string name="action_start">开始挖矿</string>
+    <string name="action_stop">停止</string>
+    <string name="action_pause">暂停</string>
+    <string name="action_resume">恢复</string>
+    <string name="action_save">保存</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_delete">删除</string>
+    <string name="action_duplicate">复制</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_paste">粘贴</string>
+    <string name="action_copy">复制全部</string>
+    <string name="action_clear">清空</string>
+    <string name="action_export">导出</string>
+    <string name="action_import">导入</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_name">XMRig 后台挖矿服务</string>
+    <string name="notif_channel_desc">挖矿运行时在通知栏常驻显示实时算力、温度与快捷控制</string>
+    <string name="notif_title_running">挖矿中 • %1$s</string>
+    <string name="notif_title_paused">已暂停 • %1$s</string>
+    <string name="notif_title_starting">正在启动 XMRig…</string>
+    <string name="notif_body_stats">%1$s H/s  |  %2$s°C  |  %3$s</string>
+
+    <!-- Dashboard -->
+    <string name="dash_hashrate_current">10秒实时算力</string>
+    <string name="dash_hashrate_60s">60秒均值</string>
+    <string name="dash_hashrate_15m">15分均值</string>
+    <string name="dash_hashrate_peak">峰值算力</string>
+    <string name="dash_hashrate_chart">算力趋势曲线</string>
+    <string name="dash_active_profile">当前配置档案</string>
+    <string name="dash_no_profile">未选择配置档案</string>
+    <string name="dash_shares">份额 (接受/总计)</string>
+    <string name="dash_difficulty">当前难度</string>
+    <string name="dash_uptime">运行时长</string>
+    <string name="dash_pool">矿池节点</string>
+    <string name="dash_algorithm">算法</string>
+    <string name="dash_memory_mode">RandomX 模式</string>
+    <string name="dash_thermal_battery">温度与电量</string>
+    <string name="dash_threads">工作线程</string>
+    <string name="dash_rss_memory">引擎内存占用</string>
+    <string name="dash_configure_wallet_hint">请先在“配置”页面填入钱包地址再开始挖矿。</string>
+
+    <!-- Profiles -->
+    <string name="profiles_title">挖矿配置档案</string>
+    <string name="profiles_new">新建配置</string>
+    <string name="profiles_new_raw">新建纯 JSON</string>
+    <string name="profiles_active_badge">当前启用</string>
+    <string name="profiles_raw_badge">原始 JSON</string>
+    <string name="profile_name">配置名称</string>
+    <string name="profile_template">矿池预设模板</string>
+    <string name="profile_pool_url">矿池地址 (主机:端口)</string>
+    <string name="profile_wallet">钱包地址</string>
+    <string name="profile_password">矿池密码</string>
+    <string name="profile_rig_id">矿机名 (Rig ID)</string>
+    <string name="profile_algorithm">算法</string>
+    <string name="profile_coin">币种（可选）</string>
+    <string name="profile_tls">启用 TLS / SSL 加密</string>
+    <string name="profile_keepalive">保持长连接 (Keepalive)</string>
+    <string name="profile_failover_pools">备用矿池 (Failover)</string>
+    <string name="profile_add_failover">添加备用矿池</string>
+    <string name="profile_rx_mode">RandomX 内存模式</string>
+    <string name="profile_cpu_preset">CPU 调度预设</string>
+    <string name="profile_cpu_cores">大小核亲和性绑定</string>
+    <string name="profile_mode_form">可视化表单</string>
+    <string name="profile_mode_json">原始 config.json</string>
+    <string name="profile_json_valid">JSON 语法校验通过</string>
+    <string name="profile_json_invalid">JSON 格式错误：%1$s</string>
+
+    <!-- Logs -->
+    <string name="logs_title">引擎实时日志</string>
+    <string name="logs_search_hint">搜索过滤日志…</string>
+    <string name="logs_empty">暂无日志。开始挖矿或运行跑分后，原生 XMRig 日志将实时推送到此处。</string>
+    <string name="logs_auto_scroll">自动滚底</string>
+    <string name="logs_copied">已复制日志到剪贴板</string>
+
+    <!-- Benchmark & Settings -->
+    <string name="bench_title">RandomX 基准跑分</string>
+    <string name="bench_preset_label">跑分核心档位</string>
+    <string name="bench_mode_label">内存模式</string>
+    <string name="bench_run_250k">250K 快速</string>
+    <string name="bench_run_500k">500K 标准</string>
+    <string name="bench_run_1m">1M 官方</string>
+    <string name="bench_run_10m">运行 10M 跑分</string>
+    <string name="bench_size_hint">默认全核满血 (MAX) 跑分以便横向对比。旗舰机 250K 约 2–3 分钟，1M 为 xmrig.com 官方标准规模，均含结果校验。</string>
+    <string name="bench_running">跑分进行中…</string>
+    <string name="bench_initializing_dataset">正在初始化 RandomX 数据集 (%1$s)…</string>
+    <string name="bench_live_rate">实时算力</string>
+    <string name="bench_peak_rate">峰值</string>
+    <string name="bench_est_remaining">预计剩余 %1$s</string>
+    <string name="bench_reference_title">RandomX (rx/0) 算力水平参考</string>
+    <string name="bench_reference_yours">本机成绩</string>
+    <string name="bench_reference_live_tag">实时</string>
+    <string name="bench_reference_best_tag">最高 %1$d核 %2$s</string>
+    <string name="bench_reference_empty_hint">点击上方 250K 或 1M 开始跑分，即可在下方天梯查看本机所处水平。</string>
+    <string name="bench_reference_note" formatted="false">注：未 Root 安卓无法开启 Huge Pages (0%)，比 Root/桌面大页低约 25%–35%；FAST (2.1GB) 比 LIGHT 快 3–5 倍。</string>
+    <string name="bench_tier_entry">入门 / 省电 / Light 档</string>
+    <string name="bench_tier_mid">中端手机水平</string>
+    <string name="bench_tier_flagship">主流旗舰手机水平</string>
+    <string name="bench_tier_top_android">顶级全大核旗舰（无 Root 顶梯）</string>
+    <string name="bench_tier_laptop">轻薄本 / Apple M 系列水平</string>
+    <string name="bench_tier_desktop">桌面多核 CPU 水平</string>
+    <string name="bench_ref_mid">中端 8 核 / 骁龙 870（无 Root）</string>
+    <string name="bench_ref_sd8g2">骁龙 8 Gen 2（无 Root）</string>
+    <string name="bench_ref_sd8g3">骁龙 8 Gen 3（无 Root）</string>
+    <string name="bench_ref_d9300">天玑 9300+ / 骁龙 8 Elite（无 Root）</string>
+    <string name="bench_ref_m1">Apple M1 / 轻薄本 i5（桌面）</string>
+    <string name="bench_ref_r5">桌面 Ryzen 5 5600X（开启大页）</string>
+    <string name="bench_verified_badge">校验通过</string>
+    <string name="bench_history">历史跑分记录</string>
+    <string name="bench_no_history">暂无历史跑分记录。</string>
+    <string name="settings_guardrails">温控与电源护栏</string>
+    <string name="settings_thermal_enable">高温自动暂停</string>
+    <string name="settings_thermal_pause_temp">触发暂停温度 (%1$d°C)</string>
+    <string name="settings_thermal_resume_temp">降温恢复温度 (%1$d°C)</string>
+    <string name="settings_charge_only">仅充电时挖矿</string>
+    <string name="settings_low_battery_pause">低电量自动暂停 (%1$d%%)</string>
+    <string name="settings_wifi_only">仅 Wi-Fi 网络下挖矿</string>
+    <string name="settings_background">后台保活与无人值守</string>
+    <string name="settings_wakelock">熄屏保持 CPU 唤醒 (Partial WakeLock)</string>
+    <string name="settings_battery_whitelist">忽略系统电池优化</string>
+    <string name="settings_battery_whitelisted">已加入系统电池优化白名单</string>
+    <string name="settings_boot_autostart">设备开机后自动开始挖矿</string>
+    <string name="settings_http_api">局域网 HTTP API 服务</string>
+    <string name="settings_http_enable">启用 HTTP API</string>
+    <string name="settings_http_host">监听地址（本机 127.0.0.1 或局域网 0.0.0.0）</string>
+    <string name="settings_http_port">端口</string>
+    <string name="settings_http_token">访问令牌 Access Token（可选）</string>
+    <string name="settings_http_restricted">仅允许只读查询 (Restricted)</string>
+    <string name="settings_appearance">外观与语言</string>
+    <string name="settings_theme">主题模式</string>
+    <string name="settings_language">显示语言</string>
+    <string name="settings_about">关于与开源协议</string>
+    <string name="settings_about_desc">基于上游 XMRig 移植的原生 Android 应用（GPL-3.0 协议），默认捐赠率已设为 0%。采用 NDK JNI 原生架构与前台服务，集成 libuv 1.53.0 与 LibreSSL 4.2.1。</string>
+</resources>

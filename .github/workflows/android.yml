@@ -1,0 +1,105 @@
+name: Android Build & Release
+
+on:
+  push:
+    branches: [ main, master, port_xmrig_android ]
+    tags: [ 'android-v*' ]
+  pull_request:
+    branches: [ main, master, port_xmrig_android ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: "28.2.13676358"
+      CMAKE_VERSION: "3.31.6"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Android SDK, NDK, and CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platforms;android-35
+            build-tools;35.0.1
+            ndk;28.2.13676358
+            cmake;3.31.6
+
+      - name: Cache native prebuilt dependencies (libuv + LibreSSL)
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: android/third_party/prebuilt
+          key: xmrig-android-deps-${{ runner.os }}-ndk28.2-arm64-v8a-${{ hashFiles('android/scripts/build_deps.py') }}
+
+      - name: Build Android native static dependencies (arm64-v8a)
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: |
+          python3 android/scripts/build_deps.py --abi arm64-v8a --ndk "$ANDROID_HOME/ndk/$NDK_VERSION"
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/**/*.gradle*') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Run JVM unit tests
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: Assemble Debug & Release APKs
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_PATH }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleRelease --stacktrace
+
+      - name: Verify 16KB ELF alignment on libxmrig.so
+        run: |
+          SO_PATH=$(find android/app/build/intermediates/stripped_native_libs/release -name "libxmrig.so" | head -n 1)
+          echo "Inspecting: $SO_PATH"
+          "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -l "$SO_PATH" | grep LOAD
+          "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -l "$SO_PATH" | grep LOAD | grep -q "0x4000"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: xmrig-android-apks
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release on android-v* tag
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            android/app/build/outputs/apk/release/*.apk
+          generate_release_notes: true
+          make_latest: true

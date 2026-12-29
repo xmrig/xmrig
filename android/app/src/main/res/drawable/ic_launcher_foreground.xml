@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hexagonal industrial badge -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,22 L80,37 L80,71 L54,86 L28,71 L28,37 Z"
+        android:strokeWidth="4.5"
+        android:strokeColor="#FF7A1A"
+        android:strokeLineJoin="round" />
+    <!-- Stylized X/M mining rig core -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37,68 L37,42 L54,58 L71,42 L71,68"
+        android:strokeWidth="5.5"
+        android:strokeColor="#F4F7FA"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M54,32 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+</vector>

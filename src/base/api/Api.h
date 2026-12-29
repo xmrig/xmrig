@@ -50,6 +50,7 @@ public:
     inline const char *workerId() const             { return m_workerId; }
     inline void addListener(IApiListener *listener) { m_listeners.push_back(listener); }
 
+    void exec(IApiRequest &request);
     void request(const HttpData &req);
     void start();
     void stop();
@@ -59,7 +60,6 @@ protected:
     void onConfigChanged(Config *config, Config *previousConfig) override;
 
 private:
-    void exec(IApiRequest &request);
     void genId(const String &id);
     void genWorkerId(const String &id);
 
