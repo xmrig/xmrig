@@ -136,7 +136,7 @@ void xmrig::CpuWorker<N>::allocateRandomX_VM()
     while (dataset == nullptr) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
 
-        if (Nonce::sequence(Nonce::CPU) == 0) {
+        if (Nonce::isOutdated(Nonce::CPU, m_job.sequence())) {
             return;
         }
 
@@ -242,19 +242,17 @@ void xmrig::CpuWorker<N>::hashrateData(uint64_t &hashCount, uint64_t &, uint64_t
 template<size_t N>
 void xmrig::CpuWorker<N>::start()
 {
-    while (Nonce::sequence(Nonce::CPU) > 0) {
+    while (const auto sequence = Nonce::sequence(Nonce::CPU)) {
         if (Nonce::isPaused()) {
             do {
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
             }
             while (Nonce::isPaused() && Nonce::sequence(Nonce::CPU) > 0);
 
-            if (Nonce::sequence(Nonce::CPU) == 0) {
-                break;
-            }
-
-            consumeJob();
+            continue;
         }
+
+        consumeJob(sequence);
 
 #       ifdef XMRIG_ALGO_RANDOMX
         bool first = true;
@@ -264,7 +262,7 @@ void xmrig::CpuWorker<N>::start()
         alignas(64) uint8_t prev_job[Job::kMaxBlobSize] = {};
 #       endif
 
-        while (!Nonce::isOutdated(Nonce::CPU, m_job.sequence())) {
+        while (!Nonce::isOutdated(Nonce::CPU, sequence)) {
             const Job &job = m_job.currentJob();
 
             if (job.algorithm().l3() != m_algorithm.l3()) {
@@ -387,10 +385,6 @@ void xmrig::CpuWorker<N>::start()
             if (m_yield) {
                 std::this_thread::yield();
             }
-        }
-
-        if (!Nonce::isPaused()) {
-            consumeJob();
         }
     }
 }
@@ -529,13 +523,12 @@ void xmrig::CpuWorker<N>::allocateCnCtx()
 
 
 template<size_t N>
-void xmrig::CpuWorker<N>::consumeJob()
+void xmrig::CpuWorker<N>::consumeJob(uint64_t sequence)
 {
-    if (Nonce::sequence(Nonce::CPU) == 0) {
+    auto job = m_miner->job();
+    if (Nonce::isOutdated(Nonce::CPU, sequence)) {
         return;
     }
-
-    auto job = m_miner->job();
 
 #   ifdef XMRIG_FEATURE_BENCHMARK
     m_benchSize          = job.benchSize();
@@ -545,6 +538,9 @@ void xmrig::CpuWorker<N>::consumeJob()
 #   endif
 
     m_job.add(job, count, Nonce::CPU);
+    if (Nonce::isOutdated(Nonce::CPU, sequence)) {
+        return;
+    }
 
 #   ifdef XMRIG_ALGO_RANDOMX
     if (m_job.currentJob().algorithm().family() == Algorithm::RANDOM_X) {
