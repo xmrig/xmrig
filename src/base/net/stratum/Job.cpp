@@ -119,7 +119,10 @@ bool xmrig::Job::setTarget(const char *target)
 
         switch (raw.size()) {
         case 4:
-            return 0xFFFFFFFFFFFFFFFFULL / (0xFFFFFFFFULL / uint64_t(*reinterpret_cast<const uint32_t *>(raw.data())));
+            {
+                const uint64_t k = *reinterpret_cast<const uint32_t *>(raw.data());
+                return (k > 0) ? (0xFFFFFFFFFFFFFFFFULL / (0xFFFFFFFFULL / k)) : 0xFFFFFFFFULL;
+            }
 
         case 8:
             return *reinterpret_cast<const uint64_t *>(raw.data());

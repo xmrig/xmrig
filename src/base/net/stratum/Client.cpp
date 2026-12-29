@@ -876,7 +876,10 @@ void xmrig::Client::parseResponse(int64_t id, const rapidjson::Value &result, co
 
 void xmrig::Client::ping()
 {
-    send(snprintf(m_sendBuf.data(), m_sendBuf.size(), "{\"id\":%" PRId64 ",\"jsonrpc\":\"2.0\",\"method\":\"keepalived\",\"params\":{\"id\":\"%s\"}}\n", m_sequence, m_rpcId.data()));
+    const int len = snprintf(m_sendBuf.data(), m_sendBuf.size(), "{\"id\":%" PRId64 ",\"jsonrpc\":\"2.0\",\"method\":\"keepalived\",\"params\":{\"id\":\"%s\"}}\n", m_sequence, m_rpcId.data());
+    if (0 < len && static_cast<size_t>(len) < m_sendBuf.size()) {
+        send(len);
+    }
 }
 
 
@@ -1022,6 +1025,11 @@ void xmrig::Client::onClose(uv_handle_t *handle)
 {
     auto client = getClient(handle->data);
     if (!client) {
+        return;
+    }
+
+    if (reinterpret_cast<uv_handle_t*>(client->m_socket) != handle) {
+        delete reinterpret_cast<uv_tcp_t*>(handle);
         return;
     }
 
