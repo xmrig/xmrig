@@ -1,7 +1,7 @@
 /* XMRig
  * Copyright (c) 2018      Lee Clagett <https://github.com/vtnerd>
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -39,6 +39,7 @@ public:
     static const char *kEnabled;
     static const char *kGen;
     static const char *kProtocols;
+    static const char *kReleaseBuffers;
 
     enum Versions {
         TLSv1   = 1,
@@ -52,6 +53,7 @@ public:
 
     inline bool isEnabled() const                    { return m_enabled && isValid(); }
     inline bool isValid() const                      { return !m_cert.isEmpty() && !m_key.isEmpty(); }
+    inline bool releaseBuffers() const               { return m_releaseBuffers; }
     inline const char *cert() const                  { return m_cert.data(); }
     inline const char *ciphers() const               { return m_ciphers.isEmpty() ? nullptr : m_ciphers.data(); }
     inline const char *cipherSuites() const          { return m_cipherSuites.isEmpty() ? nullptr : m_cipherSuites.data(); }
@@ -71,8 +73,9 @@ public:
     void setProtocols(const rapidjson::Value &protocols);
 
 private:
-    bool m_enabled       = true;
-    uint32_t m_protocols = 0;
+    bool m_enabled        = true;
+    bool m_releaseBuffers = false;
+    uint32_t m_protocols  = 0;
     String m_cert;
     String m_ciphers;
     String m_cipherSuites;

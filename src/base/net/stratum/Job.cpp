@@ -7,8 +7,8 @@
  * Copyright 2017-2018 XMR-Stak    <https://github.com/fireice-uk>, <https://github.com/psychocrypt>
  * Copyright 2018      Lee Clagett <https://github.com/vtnerd>
  * Copyright 2019      Howard Chu  <https://github.com/hyc>
- * Copyright 2018-2024 SChernykh   <https://github.com/SChernykh>
- * Copyright 2016-2024 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -119,7 +119,10 @@ bool xmrig::Job::setTarget(const char *target)
 
         switch (raw.size()) {
         case 4:
-            return 0xFFFFFFFFFFFFFFFFULL / (0xFFFFFFFFULL / uint64_t(*reinterpret_cast<const uint32_t *>(raw.data())));
+            {
+                const uint64_t k = *reinterpret_cast<const uint32_t *>(raw.data());
+                return (k > 0) ? (0xFFFFFFFFFFFFFFFFULL / (0xFFFFFFFFULL / k)) : 0xFFFFFFFFULL;
+            }
 
         case 8:
             return *reinterpret_cast<const uint64_t *>(raw.data());
@@ -145,7 +148,7 @@ bool xmrig::Job::setTarget(const char *target)
     }
 
     memset(m_rawTarget, 0, sizeof(m_rawTarget));
-    memcpy(m_rawTarget, target, size);
+    memcpy(m_rawTarget, strcmp(target, "00000000") == 0 ? "01000000" : target, size);
 #   endif
 
     return true;

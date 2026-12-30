@@ -90,6 +90,7 @@ bool xmrig::CpuLaunchData::isEqual(const CpuLaunchData &other) const
             && assembly         == other.assembly
             && hugePages        == other.hugePages
             && hwAES            == other.hwAES
+            && yield            == other.yield
             && intensity        == other.intensity
 #           ifdef XMRIG_ARM64_RX_PAIR
             && bool(rxJob)      == bool(other.rxJob)

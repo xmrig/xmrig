@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -20,7 +20,15 @@
 #include "crypto/common/Nonce.h"
 
 
+#include <condition_variable>
+#include <mutex>
+
+
 namespace xmrig {
+
+static std::condition_variable cv;
+static std::mutex mutex;
+
 
 std::atomic<bool> Nonce::m_paused = {true};
 std::atomic<uint64_t>  Nonce::m_sequence[Nonce::MAX] = { {1}, {1}, {1} };
@@ -65,13 +73,37 @@ bool xmrig::Nonce::next(uint8_t index, uint32_t *nonce, uint32_t reserveCount, u
 }
 
 
+void xmrig::Nonce::pause(bool paused)
+{
+    std::unique_lock<std::mutex> lock(mutex);
+    if (m_paused.exchange(paused) && !paused) {
+        lock.unlock();
+        cv.notify_all();
+    }
+}
+
+
 void xmrig::Nonce::stop()
 {
-    pause(false);
-
+    std::unique_lock<std::mutex> lock(mutex);
     for (auto &i : m_sequence) {
         i = 0;
     }
+
+    m_paused = false;
+    lock.unlock();
+
+    cv.notify_all();
+}
+
+
+void xmrig::Nonce::stop(Backend backend)
+{
+    std::unique_lock<std::mutex> lock(mutex);
+    m_sequence[backend] = 0;
+    lock.unlock();
+
+    cv.notify_all();
 }
 
 
@@ -80,4 +112,11 @@ void xmrig::Nonce::touch()
     for (auto &i : m_sequence) {
         i++;
     }
+}
+
+
+void xmrig::Nonce::waitForResume(Backend backend)
+{
+    std::unique_lock<std::mutex> lock(mutex);
+    cv.wait(lock, [backend]{ return !isPaused() || sequence(backend) == 0; });
 }

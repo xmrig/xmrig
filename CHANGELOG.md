@@ -1,3 +1,31 @@
+# v6.xx.x
+- [#3692](https://github.com/xmrig/xmrig/issues/3692), [#3871](https://github.com/xmrig/xmrig/pull/3871) Online benchmark: switched to `benchmark.xmrig.com`, no longer runs forever if the server does not reply, fixed progress above 100% and too low final hashrate.
+- [#3860](https://github.com/xmrig/xmrig/pull/3860) ARM64: fixed RandomX light mode using memory below the stack pointer.
+- [#3861](https://github.com/xmrig/xmrig/pull/3861) RISC-V: fixed misaligned memory access in the RandomX vector JIT.
+- [#3862](https://github.com/xmrig/xmrig/pull/3862) Fixed wrong RandomX v2 hashes in light mode on x86 and in interpreted mode.
+- [#3863](https://github.com/xmrig/xmrig/pull/3863), [#3866](https://github.com/xmrig/xmrig/pull/3866) Linux: fixed `huge-pages-jit` option, huge pages were never requested and memory was leaked.
+- [#3866](https://github.com/xmrig/xmrig/pull/3866) ARM64: RandomX v2 light mode now uses hardware AES.
+- [#3868](https://github.com/xmrig/xmrig/pull/3868) ARM64: faster RandomX dataset init (~1.7x on Apple M4).
+- [#3881](https://github.com/xmrig/xmrig/pull/3881) ARM64: ~1% faster RandomX on macOS (Apple M4).
+- [#3883](https://github.com/xmrig/xmrig/pull/3883), [#3885](https://github.com/xmrig/xmrig/pull/3885) ARM64: RandomX JIT optimizations.
+- [#3887](https://github.com/xmrig/xmrig/pull/3887), [#3897](https://github.com/xmrig/xmrig/pull/3897) Hashrate: faster API queries, reduced memory usage.
+- [#3888](https://github.com/xmrig/xmrig/pull/3888) Network: no more memory allocations on every read.
+- [#3889](https://github.com/xmrig/xmrig/pull/3889) CPU: unused GhostRider helper threads are no longer created for other algorithms.
+- [#3890](https://github.com/xmrig/xmrig/pull/3890) GhostRider: fixed small memory leak.
+- [#3891](https://github.com/xmrig/xmrig/pull/3891) Stratum: fixed possible crash after reconnecting to GhostRider pools.
+- [#3892](https://github.com/xmrig/xmrig/pull/3892) Fixed, manual pause was canceled by `pause-on-active` and `pause-on-battery`.
+- [#3894](https://github.com/xmrig/xmrig/pull/3894) Fixed, `yield` option change was ignored on config reload.
+- [#3895](https://github.com/xmrig/xmrig/pull/3895) RandomX: fixed CPU threads that could stop mining after a seed change.
+- [#3896](https://github.com/xmrig/xmrig/pull/3896) CPU: paused threads no longer wake up periodically.
+- [#3899](https://github.com/xmrig/xmrig/pull/3899) Stratum: fixed crash on zero target, possible crash when switching to a backup pool and memory over-read with a too long session ID.
+- [#564](https://github.com/xmrig/xmrig-proxy/issues/564), [#613](https://github.com/xmrig/xmrig-proxy/pull/613) Log file: logging continues after the file is renamed, truncated or removed, the last lines before exit are no longer lost.
+- [#616](https://github.com/xmrig/xmrig-proxy/pull/616) HTTP API: TLS is now disabled if the `ciphers` option is set, but none of its ciphers is usable (TLS 1.3 ciphers belong to `ciphersuites`).
+- Deprecated algorithms with no live coin: `cn/0`, `cn/1`, `cn/2`, `cn/r`, `cn/fast`, `cn/half`, `cn/xao`, `cn/rto`, `cn/rwz`, `cn/zls`, `cn/double`, `cn/ccx`, `cn-lite/0`, `cn-lite/1`, `cn-heavy/0`, `cn-heavy/tube`, `cn-heavy/xhv`, `cn-pico/tlo`, `rx/graft`, `argon2/chukwav2` and `argon2/ninja`. They still work, but will be removed in v7.0.
+- Deprecated coins: Sumokoin, Graft and Townforge, they will be removed in v7.0.
+- Fixed crashes and memory over-read on malformed data from GhostRider and KawPow pools.
+- GhostRider: fixed out-of-bounds read in the startup benchmark.
+- RandomX: fixed possible crash of GPU threads resumed before the dataset is ready, fixed rare duplicate shares.
+
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.
 - [#3807](https://github.com/xmrig/xmrig/pull/3807) Updated FCMP++ block template layout.

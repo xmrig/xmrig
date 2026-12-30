@@ -288,7 +288,8 @@ void xmrig::CpuWorker<N>::start()
 {
     while (const auto sequence = Nonce::sequence(Nonce::CPU)) {
         if (Nonce::isPaused()) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            Nonce::waitForResume(Nonce::CPU);
+
             continue;
         }
 
@@ -320,7 +321,7 @@ void xmrig::CpuWorker<N>::start()
         alignas(64) uint8_t prev_job[Job::kMaxBlobSize] = {};
 #       endif
 
-        while (!Nonce::isOutdated(Nonce::CPU, m_job.sequence())) {
+        while (!Nonce::isOutdated(Nonce::CPU, sequence)) {
             const Job &job = m_job.currentJob();
 
             if (job.algorithm().l3() != m_algorithm.l3()) {
@@ -659,7 +660,6 @@ void xmrig::CpuWorker<N>::consumeJob(uint64_t sequence)
 #   endif
 
     m_job.add(job, count, Nonce::CPU);
-
     if (Nonce::isOutdated(Nonce::CPU, sequence)) {
         return;
     }

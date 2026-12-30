@@ -121,10 +121,6 @@ public:
             Nonce::pause(true);
         }
 
-        if (reset) {
-            Nonce::reset(job.index());
-        }
-
         for (IBackend *backend : backends) {
             backend->setJob(job);
         }
@@ -137,7 +133,7 @@ public:
 
         if (ticks == 0) {
             ticks++;
-            timer->start(500, 500);
+            timer->start(Hashrate::SampleInterval, Hashrate::SampleInterval);
         }
     }
 
@@ -359,6 +355,17 @@ public:
 #   endif
 
 
+    // RandomX workers can't run before the dataset for the current job is ready, onDatasetReady() starts them
+    inline bool isDatasetReady() const
+    {
+#       ifdef XMRIG_ALGO_RANDOMX
+        return job.algorithm().family() != Algorithm::RANDOM_X || Rx::isReady(job);
+#       else
+        return true;
+#       endif
+    }
+
+
 #   ifdef XMRIG_ALGO_GHOSTRIDER
     inline void initGhostRider() const { ghostrider::benchmark(); }
 #   endif
@@ -371,7 +378,6 @@ public:
     bool user_active    = false;
     bool enabled        = true;
     bool manual_pause   = false;
-    bool reset          = true;
     Controller *controller;
     Job job;
     mutable std::map<Algorithm::Id, double> maxHashrate;
@@ -547,7 +553,7 @@ void xmrig::Miner::applyEnabled(bool enabled)
         }
     }
 
-    if (!d_ptr->active) {
+    if (!d_ptr->active || (enabled && !d_ptr->isDatasetReady())) {
         return;
     }
 
@@ -582,11 +588,11 @@ void xmrig::Miner::setJob(const Job &job, bool donate)
     const uint8_t index = donate ? 1 : 0;
     const bool same_job_index = d_ptr->job.index() == index;
 
-    d_ptr->reset = !(d_ptr->job.index() == 1 && index == 0 && d_ptr->userJobId == job.id());
+    bool reset = !(d_ptr->job.index() == 1 && index == 0 && d_ptr->userJobId == job.id());
 
     // Don't reset nonce if pool sends the same hashing blob again, but with different difficulty (for example)
     if (d_ptr->job.isEqualBlob(job)) {
-        d_ptr->reset = false;
+        reset = false;
     }
 
     d_ptr->job   = job;
@@ -602,7 +608,7 @@ void xmrig::Miner::setJob(const Job &job, bool donate)
     // Always reset nonce on RandomX dataset change
     // Except for switching to/from donation
     if (!ready && same_job_index) {
-        d_ptr->reset = true;
+        reset = true;
     }
 #   else
     constexpr const bool ready = true;
@@ -613,6 +619,11 @@ void xmrig::Miner::setJob(const Job &job, bool donate)
         d_ptr->initGhostRider();
     }
 #   endif
+
+    // Workers must not see the new job before the reset, otherwise some of them can get the same nonces
+    if (reset) {
+        Nonce::reset(index);
+    }
 
     mutex.unlock();
 
@@ -640,6 +651,11 @@ void xmrig::Miner::onConfigChanged(Config *config, Config *previousConfig)
     d_ptr->rebuild();
 
     if (config->pools() != previousConfig->pools() && config->pools().active() > 0) {
+        return;
+    }
+
+    // onDatasetReady() applies the new config to the backends
+    if (!d_ptr->isDatasetReady()) {
         return;
     }
 
