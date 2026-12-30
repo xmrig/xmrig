@@ -98,6 +98,12 @@ private:
 };
 
 
+inline const char *format_as(const String &str)
+{
+    return str.isNull() ? "" : str.data();
+}
+
+
 } /* namespace xmrig */
 
 
