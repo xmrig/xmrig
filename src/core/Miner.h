@@ -73,6 +73,7 @@ protected:
 
 private:
     void applyEnabled(bool enabled);
+    void updatePauseState();
 
     MinerPrivate *d_ptr;
 };
