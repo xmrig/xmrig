@@ -82,7 +82,7 @@ bool xmrig::Workers<T>::tick(uint64_t)
         return true;
     }
 
-    uint64_t ts             = Chrono::steadyMSecs();
+    const uint64_t now      = Chrono::steadyMSecs();
     bool totalAvailable     = true;
     uint64_t totalHashCount = 0;
     uint64_t hashCount      = 0;
@@ -91,6 +91,7 @@ bool xmrig::Workers<T>::tick(uint64_t)
     for (Thread<T> *handle : m_workers) {
         IWorker *worker = handle->worker();
         if (worker) {
+            uint64_t ts = now;
             worker->hashrateData(hashCount, ts, rawHashes);
             d_ptr->hashrate->add(handle->id(), hashCount, ts);
 
@@ -103,7 +104,7 @@ bool xmrig::Workers<T>::tick(uint64_t)
     }
 
     if (totalAvailable) {
-        d_ptr->hashrate->add(totalHashCount, Chrono::steadyMSecs());
+        d_ptr->hashrate->add(totalHashCount, T::backend() == Nonce::CPU ? Chrono::steadyMSecs() : now);
     }
 
 #   ifdef XMRIG_FEATURE_BENCHMARK
