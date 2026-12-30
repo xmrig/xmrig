@@ -125,6 +125,7 @@ void xmrig::Client::Tls::read(const char *data, size_t size)
 
             X509_free(cert);
             m_ready = true;
+            m_client->m_expire = 0;
             m_client->login();
       }
 
