@@ -16,8 +16,10 @@
  *   along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <algorithm>
 #include <thread>
 #include <stdexcept>
+#include <utility>
 #include <uv.h>
 
 
@@ -829,6 +831,47 @@ std::vector<cl_platform_id> xmrig::OclLib::getPlatformIDs() noexcept
     }
 
     return platforms;
+}
+
+
+std::vector<unsigned char> xmrig::OclLib::getProgramBinary(cl_program program, cl_device_id device)
+{
+    cl_uint count = 0;
+    if (getProgramInfo(program, CL_PROGRAM_NUM_DEVICES, sizeof(count), &count) != CL_SUCCESS || !count) {
+        return {};
+    }
+
+    std::vector<cl_device_id> devices(count);
+    if (getProgramInfo(program, CL_PROGRAM_DEVICES, count * sizeof(cl_device_id), devices.data()) != CL_SUCCESS) {
+        return {};
+    }
+
+    // Both binary arrays are indexed by CL_PROGRAM_DEVICES.
+    const auto it = std::find(devices.begin(), devices.end(), device);
+    if (it == devices.end()) {
+        return {};
+    }
+
+    const size_t index = static_cast<size_t>(it - devices.begin());
+    std::vector<size_t> sizes(count);
+    if (getProgramInfo(program, CL_PROGRAM_BINARY_SIZES, count * sizeof(size_t), sizes.data()) != CL_SUCCESS || !sizes[index]) {
+        return {};
+    }
+
+    std::vector<std::vector<unsigned char>> binaries(count);
+    std::vector<unsigned char *> data(count);
+    for (size_t i = 0; i < count; ++i) {
+        if (sizes[i]) {
+            binaries[i].resize(sizes[i]);
+            data[i] = binaries[i].data();
+        }
+    }
+
+    if (getProgramInfo(program, CL_PROGRAM_BINARIES, count * sizeof(unsigned char *), data.data()) != CL_SUCCESS) {
+        return {};
+    }
+
+    return std::move(binaries[index]);
 }
 
 
