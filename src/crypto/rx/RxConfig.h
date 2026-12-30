@@ -78,6 +78,8 @@ public:
     const char *modeName() const;
     uint32_t threads(uint32_t limit = 100) const;
 
+    static uint64_t limitMemory(uint64_t memory);
+
     inline int initDatasetAVX2() const  { return m_initDatasetAVX2; }
     inline bool isOneGbPages() const    { return m_oneGbPages; }
     inline bool rdmsr() const           { return m_rdmsr; }

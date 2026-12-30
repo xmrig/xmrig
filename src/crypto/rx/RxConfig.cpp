@@ -26,6 +26,7 @@
 #include <array>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <uv.h>
 
 
@@ -191,14 +192,14 @@ std::vector<uint32_t> xmrig::RxConfig::nodeset() const
     constexpr uint64_t cache_mem = RandomX_ConfigurationBase::ArgonMemory * 1024;
     const uint64_t threads_mem = info->threads() << 21;
 
-    const uint64_t freem_mem = uv_get_free_memory();
+    const uint64_t free_mem = limitMemory(uv_get_free_memory());
 
     if (!m_nodeset.empty()) {
-        return (freem_mem > m_nodeset.size() * dataset_mem + cache_mem + threads_mem) ? m_nodeset : std::vector<uint32_t>();
+        return (free_mem > m_nodeset.size() * dataset_mem + cache_mem + threads_mem) ? m_nodeset : std::vector<uint32_t>();
     }
 
     const uint64_t n = info->nodes();
-    return (m_numa && (n > 1) && (freem_mem > n * dataset_mem + cache_mem + threads_mem)) ? Cpu::info()->nodeset() : std::vector<uint32_t>();
+    return (m_numa && (n > 1) && (free_mem > n * dataset_mem + cache_mem + threads_mem)) ? Cpu::info()->nodeset() : std::vector<uint32_t>();
 }
 #endif
 
@@ -220,6 +221,23 @@ uint32_t xmrig::RxConfig::threads(uint32_t limit) const
     }
 
     return Cpu::info()->threads();
+}
+
+
+uint64_t xmrig::RxConfig::limitMemory(uint64_t memory)
+{
+#   if defined(XMRIG_OS_LINUX) && UV_VERSION_HEX >= 0x011d00
+    const uint64_t limit = uv_get_constrained_memory();
+    if (limit && limit != std::numeric_limits<uint64_t>::max() && limit <= uv_get_total_memory()) {
+        memory = std::min(memory, limit);
+
+#       if UV_VERSION_HEX >= 0x012d00
+        memory = std::min(memory, uv_get_available_memory());
+#       endif
+    }
+#   endif
+
+    return memory;
 }
 
 
