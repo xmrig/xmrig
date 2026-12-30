@@ -16,14 +16,17 @@
  *   along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
+#include <sys/stat.h>
+#include <unistd.h>
 
 
 #include "base/io/json/Json.h"
 #include "3rdparty/rapidjson/document.h"
 #include "3rdparty/rapidjson/istreamwrapper.h"
-#include "3rdparty/rapidjson/ostreamwrapper.h"
-#include "3rdparty/rapidjson/prettywriter.h"
 
 
 bool xmrig::Json::get(const char *fileName, rapidjson::Document &doc)
@@ -40,21 +43,62 @@ bool xmrig::Json::get(const char *fileName, rapidjson::Document &doc)
 }
 
 
-bool xmrig::Json::save(const char *fileName, const rapidjson::Document &doc)
+bool xmrig::Json::saveFile(const char *fileName, const char *data, size_t size)
 {
-    std::ofstream ofs(fileName, std::ios_base::out | std::ios_base::binary | std::ios_base::trunc);
-    if (!ofs.is_open()) {
+    struct stat st{};
+    const bool exists = lstat(fileName, &st) == 0;
+    if (!exists && errno != ENOENT) {
         return false;
     }
 
-    rapidjson::OStreamWrapper osw(ofs);
-    rapidjson::PrettyWriter<rapidjson::OStreamWrapper> writer(osw);
+    std::string path(fileName);
+    if (exists && S_ISLNK(st.st_mode)) {
+        char *target = realpath(fileName, nullptr);
+        if (!target) {
+            return false;
+        }
 
-#   ifdef XMRIG_JSON_SINGLE_LINE_ARRAY
-    writer.SetFormatOptions(rapidjson::kFormatSingleLineArray);
-#   endif
+        path = target;
+        free(target);
+        if (stat(path.c_str(), &st) != 0) {
+            return false;
+        }
+    }
 
-    doc.Accept(writer);
+    if (exists && (!S_ISREG(st.st_mode) || access(path.c_str(), W_OK) != 0)) {
+        return false;
+    }
+
+    std::string tmp = path.substr(0, path.find_last_of('/') + 1) + ".xmrig-XXXXXX";
+    const int fd = mkstemp(&tmp[0]);
+    if (fd < 0) {
+        return false;
+    }
+
+    while (size) {
+        const auto written = write(fd, data, size);
+        if (written < 0 && errno == EINTR) {
+            continue;
+        }
+
+        if (written <= 0) {
+            break;
+        }
+
+        data += written;
+        size -= static_cast<size_t>(written);
+    }
+
+    bool saved = size == 0;
+    if (saved && exists) {
+        saved = fchown(fd, st.st_uid, st.st_gid) == 0 && fchmod(fd, st.st_mode & 0777) == 0;
+    }
+
+    saved = saved && fsync(fd) == 0;
+    if (close(fd) != 0 || !saved || rename(tmp.c_str(), path.c_str()) != 0) {
+        unlink(tmp.c_str());
+        return false;
+    }
 
     return true;
 }

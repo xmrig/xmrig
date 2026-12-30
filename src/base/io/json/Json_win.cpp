@@ -30,16 +30,14 @@
 
 
 #include "base/io/json/Json.h"
+#include "base/io/log/Log.h"
 #include "3rdparty/rapidjson/document.h"
 #include "3rdparty/rapidjson/istreamwrapper.h"
-#include "3rdparty/rapidjson/ostreamwrapper.h"
-#include "3rdparty/rapidjson/prettywriter.h"
 
 
 namespace xmrig {
 
 
-#if defined(_MSC_VER) || defined(__GNUC__)
 static std::wstring toUtf16(const char *str)
 {
     const int size = static_cast<int>(strlen(str));
@@ -53,7 +51,19 @@ static std::wstring toUtf16(const char *str)
 
     return ret;
 }
-#endif
+
+
+static std::string toUtf8(const std::wstring &str)
+{
+    const int size = static_cast<int>(str.size());
+    const int len  = WideCharToMultiByte(CP_UTF8, 0, str.data(), size, nullptr, 0, nullptr, nullptr);
+    std::string ret(len, '\0');
+    if (len > 0) {
+        WideCharToMultiByte(CP_UTF8, 0, str.data(), size, &ret[0], len, nullptr, nullptr);
+    }
+
+    return ret;
+}
 
 
 #if defined(_MSC_VER) || defined(_LIBCPP_HAS_OPEN_WITH_WCHAR)
@@ -93,41 +103,84 @@ bool xmrig::Json::get(const char *fileName, rapidjson::Document &doc)
 }
 
 
-bool xmrig::Json::save(const char *fileName, const rapidjson::Document &doc)
+bool xmrig::Json::saveFile(const char *fileName, const char *data, size_t size)
 {
-    using namespace rapidjson;
-    constexpr const std::ios_base::openmode mode = std::ios_base::out | std::ios_base::binary | std::ios_base::trunc;
-
-#   if defined(_MSC_VER) || defined(_LIBCPP_HAS_OPEN_WITH_WCHAR)
-    std::ofstream ofs(toUtf16(fileName).c_str(), mode);
-    if (!ofs.is_open()) {
-        return false;
-    }
-#   elif defined(__GNUC__)
-    const int fd = _wopen(toUtf16(fileName).c_str(), _O_WRONLY | _O_BINARY | _O_CREAT | _O_TRUNC, _S_IWRITE);
-    if (fd == -1) {
+    auto path = toUtf16(fileName);
+    if (path.empty() || size > MAXDWORD) {
         return false;
     }
 
-    __gnu_cxx::stdio_filebuf<char> buf(fd, mode);
-    std::ostream ofs(&buf);
-#   else
-    std::ofstream ofs(fileName, mode);
-    if (!ofs.is_open()) {
+    DWORD attributes = GetFileAttributesW(path.c_str());
+    if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        HANDLE target = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (target == INVALID_HANDLE_VALUE) {
+            return false;
+        }
+
+        const DWORD capacity = GetFinalPathNameByHandleW(target, nullptr, 0, 0);
+        path.resize(capacity);
+        const DWORD length = capacity ? GetFinalPathNameByHandleW(target, &path[0], capacity, 0) : 0;
+        CloseHandle(target);
+        if (!length || length >= capacity) {
+            return false;
+        }
+
+        path.resize(length);
+        attributes = GetFileAttributesW(path.c_str());
+    }
+
+    const bool exists = attributes != INVALID_FILE_ATTRIBUTES;
+    if (exists && (attributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_REPARSE_POINT))) {
         return false;
     }
-#   endif
 
-    OStreamWrapper osw(ofs);
-    PrettyWriter<OStreamWrapper> writer(osw);
+    const auto prefix = path.substr(0, path.find_last_of(L"/\\:") + 1) + L".xmrig-" + std::to_wstring(GetCurrentProcessId()) + L"-";
+    std::wstring tmp;
+    std::wstring backup;
+    HANDLE file = INVALID_HANDLE_VALUE;
 
-#   ifdef XMRIG_JSON_SINGLE_LINE_ARRAY
-    writer.SetFormatOptions(kFormatSingleLineArray);
-#   endif
+    for (DWORD i = 0; i < 10; ++i) {
+        tmp = prefix + std::to_wstring(GetTickCount() + i);
+        backup = tmp + L".bak";
+        if (GetFileAttributesW(backup.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            continue;
+        }
 
-    doc.Accept(writer);
+        file = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file != INVALID_HANDLE_VALUE || GetLastError() != ERROR_FILE_EXISTS) {
+            break;
+        }
+    }
 
-    return true;
+    if (file == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+
+    DWORD written = 0;
+    const bool saved = WriteFile(file, data, static_cast<DWORD>(size), &written, nullptr) && written == size && FlushFileBuffers(file);
+    if (CloseHandle(file) && saved) {
+        if (!exists) {
+            if (MoveFileW(tmp.c_str(), path.c_str())) {
+                return true;
+            }
+        }
+        else if (ReplaceFileW(path.c_str(), tmp.c_str(), backup.c_str(), 0, nullptr, nullptr)) {
+            if (!DeleteFileW(backup.c_str())) {
+                LOG_WARN("Unable to remove configuration backup \"%s\".", toUtf8(backup).c_str());
+            }
+
+            return true;
+        }
+        else if (GetLastError() == ERROR_UNABLE_TO_MOVE_REPLACEMENT_2) {
+            // ReplaceFile moved the original to the backup before the final rename failed.
+            if (!MoveFileW(backup.c_str(), path.c_str())) {
+                LOG_ERR("Unable to restore configuration from \"%s\".", toUtf8(backup).c_str());
+            }
+        }
+    }
+
+    DeleteFileW(tmp.c_str());
+    return false;
 }
 
 
