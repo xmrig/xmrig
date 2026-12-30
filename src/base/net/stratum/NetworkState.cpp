@@ -264,6 +264,7 @@ void xmrig::NetworkState::onActive(IStrategy *strategy, IClient *client)
     m_fingerprint    = client->tlsFingerprint();
     m_active         = true;
     m_connectionTime = Chrono::steadyMSecs();
+    m_latency.clear();
 
     StrategyProxy::onActive(strategy, client);
 }
@@ -291,6 +292,10 @@ void xmrig::NetworkState::onPause(IStrategy *strategy)
 void xmrig::NetworkState::onResultAccepted(IStrategy *strategy, IClient *client, const SubmitResult &result, const char *error)
 {
     add(result, error);
+
+    if (!error && m_active && strategy->client() == client) {
+        m_latency.push_back(result.elapsed > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(result.elapsed));
+    }
 
     StrategyProxy::onResultAccepted(strategy, client, result, error);
 }
@@ -341,8 +346,6 @@ void xmrig::NetworkState::add(const SubmitResult &result, const char *error)
         m_topDiff[ln] = result.actualDiff;
         std::sort(m_topDiff.rbegin(), m_topDiff.rend());
     }
-
-    m_latency.push_back(result.elapsed > 0xFFFF ? 0xFFFF : static_cast<uint16_t>(result.elapsed));
 }
 
 
