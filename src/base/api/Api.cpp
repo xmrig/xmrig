@@ -125,9 +125,6 @@ void xmrig::Api::start()
         m_httpd = new Httpd(m_base);
         if (!m_httpd->start()) {
             LOG_ERR("%s " RED_BOLD("HTTP API server failed to start."), Tags::network());
-
-            delete m_httpd; // Properly handle failure to start
-            m_httpd = nullptr;
         }
     }
 #   endif
