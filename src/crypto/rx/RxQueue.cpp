@@ -116,21 +116,19 @@ void xmrig::RxQueue::enqueue(const RxSeed &seed, const std::vector<uint32_t> &no
 template<typename T>
 bool xmrig::RxQueue::isReadyUnsafe(const T &seed) const
 {
-    return m_storage != nullptr && m_storage->isAllocated() && m_state == STATE_IDLE && m_seed == seed;
+    return m_state == STATE_IDLE && m_storage != nullptr && m_storage->isAllocated() && m_seed == seed;
 }
 
 
 void xmrig::RxQueue::backgroundInit()
 {
-    while (m_state != STATE_SHUTDOWN) {
-        std::unique_lock<std::mutex> lock(m_mutex);
+    std::unique_lock<std::mutex> lock(m_mutex);
 
-        if (m_state == STATE_IDLE) {
-            m_cv.wait(lock, [this]{ return m_state != STATE_IDLE; });
-        }
+    for (;;) {
+        m_cv.wait(lock, [this]{ return m_state != STATE_IDLE; });
 
-        if (m_state != STATE_PENDING) {
-            continue;
+        if (m_state == STATE_SHUTDOWN) {
+            return;
         }
 
         const auto item = m_queue.back();
@@ -150,12 +148,15 @@ void xmrig::RxQueue::backgroundInit()
 
         lock.lock();
 
-        if (m_state == STATE_SHUTDOWN || !m_queue.empty()) {
+        if (m_state == STATE_SHUTDOWN) {
+            return;
+        }
+
+        if (!m_queue.empty() && (m_seed != item.seed || !m_storage->isAllocated())) {
             continue;
         }
 
-        // Update seed here again in case there was more than one item in the queue
-        m_seed = item.seed;
+        m_queue.clear();
         m_state = STATE_IDLE;
         m_async->send();
     }
