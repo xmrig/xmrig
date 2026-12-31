@@ -30,6 +30,7 @@
 - RandomX: fixed possible crash of GPU threads resumed before the dataset is ready, fixed rare duplicate shares.
 - Fixed, `--bench` and `--stress` could remove the pools from the config file.
 - Fixed, the miner could silently use another config file and wallet if the given config file or pools were not usable, pool options without `--url` are now ignored with a warning.
+- Fixed, a command line option such as `--cpu-priority` or `--http-port` replaced the whole object from the config file, now they are merged.
 
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.

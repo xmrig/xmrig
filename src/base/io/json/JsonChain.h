@@ -39,6 +39,7 @@ public:
     bool add(rapidjson::Document &&doc);
     bool addFile(const char *fileName);
     bool addRaw(const char *json);
+    bool merge(rapidjson::Document &&doc);
 
     void dump(const char *fileName);
 

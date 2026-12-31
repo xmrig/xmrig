@@ -79,7 +79,7 @@ void xmrig::BaseTransform::load(JsonChain &chain, Process *process, IConfigTrans
         if (key == IConfig::ConfigKey) {
             removeIncompletePools(doc);
 
-            chain.add(std::move(doc));
+            chain.merge(std::move(doc));
             chain.addFile(optarg);
 
             doc = Document(kObjectType);
@@ -94,7 +94,7 @@ void xmrig::BaseTransform::load(JsonChain &chain, Process *process, IConfigTrans
     }
 
     transform.finalize(doc);
-    chain.add(std::move(doc));
+    chain.merge(std::move(doc));
 }
 
 
@@ -241,9 +241,11 @@ void xmrig::BaseTransform::transform(rapidjson::Document &doc, int key, const ch
 
 #   ifdef XMRIG_FEATURE_TLS
     case IConfig::TlsCertKey: /* --tls-cert */
+        set(doc, BaseConfig::kTls, TlsConfig::kEnabled, true);
         return set(doc, BaseConfig::kTls, TlsConfig::kCert, arg);
 
     case IConfig::TlsCertKeyKey: /* --tls-cert-key */
+        set(doc, BaseConfig::kTls, TlsConfig::kEnabled, true);
         return set(doc, BaseConfig::kTls, TlsConfig::kCertKey, arg);
 
     case IConfig::TlsDHparamKey: /* --tls-dhparam */
@@ -259,6 +261,9 @@ void xmrig::BaseTransform::transform(rapidjson::Document &doc, int key, const ch
         return set(doc, BaseConfig::kTls, TlsConfig::kProtocols, arg);
 
     case IConfig::TlsGenKey: /* --tls-gen */
+        set(doc, BaseConfig::kTls, TlsConfig::kEnabled, true);
+        set(doc, BaseConfig::kTls, TlsConfig::kCert, rapidjson::kNullType);
+        set(doc, BaseConfig::kTls, TlsConfig::kCertKey, rapidjson::kNullType);
         return set(doc, BaseConfig::kTls, TlsConfig::kGen, arg);
 #   endif
 

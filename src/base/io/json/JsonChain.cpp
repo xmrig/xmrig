@@ -18,13 +18,30 @@
 
 #include "base/io/json/JsonChain.h"
 #include "3rdparty/rapidjson/error/en.h"
+#include "base/crypto/Algorithm.h"
 #include "base/io/json/Json.h"
 #include "base/io/log/Log.h"
+
+
+#include <cstring>
 
 
 namespace xmrig {
 
 static const rapidjson::Value kNullValue;
+
+
+// Options for the generator: the thread profiles of the config file must not come back.
+static bool isGenerate(const rapidjson::Value &object)
+{
+    for (const char *key : { "*", "max-threads-hint", "devices-hint", "bfactor-hint", "bsleep-hint", "platform" }) {
+        if (object.HasMember(key)) {
+            return true;
+        }
+    }
+
+    return false;
+}
 
 } // namespace xmrig
 
@@ -41,6 +58,53 @@ bool xmrig::JsonChain::add(rapidjson::Document &&doc)
     m_chain.push_back(std::move(doc));
 
     return true;
+}
+
+
+// Options of the command line change single values of an object, the others stay as they are in the config file.
+bool xmrig::JsonChain::merge(rapidjson::Document &&doc)
+{
+    using namespace rapidjson;
+    auto &allocator = doc.GetAllocator();
+    bool replaced   = false;
+
+    for (auto &member : doc.GetObject()) {
+        if (!member.value.IsObject() || strcmp(member.name.GetString(), "benchmark") == 0) {
+            continue;
+        }
+
+        const auto &section = getValue(member.name.GetString());
+
+        // "opencl": true in the file
+        if (section.IsBool() && !member.value.HasMember("enabled")) {
+            member.value.AddMember("enabled", section.GetBool(), allocator);
+        }
+
+        if (!section.IsObject()) {
+            continue;
+        }
+
+        const bool generate = isGenerate(member.value);
+
+        for (const auto &i : section.GetObject()) {
+            // Threads and aliases, but not "rx/0": false
+            if (generate && (i.value.IsArray() || i.value.IsObject() || (i.value.IsString() && Algorithm(i.name.GetString()).isValid()))) {
+                replaced = true;
+                continue;
+            }
+
+            if (!member.value.HasMember(i.name)) {
+                member.value.AddMember(Value(i.name, allocator), Value(i.value, allocator), allocator);
+            }
+        }
+    }
+
+    // Generated threads of this run only, keep the tuned ones in the file.
+    if (replaced && !doc.HasMember("autosave")) {
+        doc.AddMember("autosave", false, allocator);
+    }
+
+    return add(std::move(doc));
 }
 
 

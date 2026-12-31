@@ -326,6 +326,7 @@ void xmrig::ConfigTransform::transformBenchmark(rapidjson::Document &doc, int ke
     case IConfig::BenchKey: /* --bench */
     {
         // CPU settings for the benchmark
+        set(doc, CpuConfig::kField, kEnabled, true);
         set(doc, CpuConfig::kField, CpuConfig::kHugePagesJit, true);
         set(doc, CpuConfig::kField, CpuConfig::kPriority, 2);
         set(doc, CpuConfig::kField, CpuConfig::kYield, false);
