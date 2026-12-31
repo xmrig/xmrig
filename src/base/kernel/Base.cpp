@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -128,6 +128,11 @@ private:
 
         if (read(chain, config)) {
             return config.release();
+        }
+
+        // With -c or --url only the given config counts, if it has no usable pool don't mine with another one.
+        if (chain.hasErrors() || !chain.fileName().isNull() || static_cast<const IJsonReader &>(chain).getArray(Pools::kPools).IsArray()) {
+            return nullptr;
         }
 
         chain.addFile(Process::location(Process::DataLocation, "config.json"));

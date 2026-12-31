@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -42,6 +42,7 @@ public:
 
     void dump(const char *fileName);
 
+    inline bool hasErrors() const         { return m_errors; }
     inline const String &fileName() const { return m_fileName; }
     inline size_t size() const            { return m_chain.size(); }
 
@@ -63,6 +64,7 @@ protected:
 
 private:
     std::vector<rapidjson::Document> m_chain;
+    bool m_errors = false;
     String m_fileName;
 };
 

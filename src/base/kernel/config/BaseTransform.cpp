@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2025 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2025 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -40,6 +40,26 @@
 #endif
 
 
+namespace xmrig {
+
+
+// Without --url there is one entry that only has options, it would hide the pools of the config file.
+static void removeIncompletePools(rapidjson::Document &doc, bool ignored = false)
+{
+    if (doc.HasMember(Pools::kPools) && !doc[Pools::kPools][0].HasMember(Pool::kUrl)) {
+        doc.RemoveMember(Pools::kPools);
+        ignored = true;
+    }
+
+    if (ignored && (!doc.HasMember("benchmark") || !(doc["benchmark"].HasMember("size") || doc["benchmark"].HasMember("verify")))) {
+        LOG_WARN("pool options without --url are ignored, change the pools in the config file instead");
+    }
+}
+
+
+} // namespace xmrig
+
+
 void xmrig::BaseTransform::load(JsonChain &chain, Process *process, IConfigTransform &transform)
 {
     using namespace rapidjson;
@@ -57,6 +77,8 @@ void xmrig::BaseTransform::load(JsonChain &chain, Process *process, IConfigTrans
         }
 
         if (key == IConfig::ConfigKey) {
+            removeIncompletePools(doc);
+
             chain.add(std::move(doc));
             chain.addFile(optarg);
 
@@ -80,6 +102,8 @@ void xmrig::BaseTransform::finalize(rapidjson::Document &doc)
 {
     using namespace rapidjson;
     auto &allocator = doc.GetAllocator();
+
+    removeIncompletePools(doc, (m_algorithm.isValid() || m_coin.isValid()) && !doc.HasMember(Pools::kPools));
 
     if (m_algorithm.isValid() && doc.HasMember(Pools::kPools)) {
         auto &pools = doc[Pools::kPools];
