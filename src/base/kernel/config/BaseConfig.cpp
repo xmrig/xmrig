@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -114,7 +114,8 @@ bool xmrig::BaseConfig::read(const IJsonReader &reader, const char *fileName)
 
 bool xmrig::BaseConfig::save()
 {
-    if (m_fileName.isNull()) {
+    // A benchmark run has no pools, saving it would erase the pools in the file
+    if (m_fileName.isNull() || m_pools.isBenchmark()) {
         return false;
     }
 

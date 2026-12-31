@@ -28,6 +28,7 @@
 - Fixed crashes and memory over-read on malformed data from GhostRider and KawPow pools.
 - GhostRider: fixed out-of-bounds read in the startup benchmark.
 - RandomX: fixed possible crash of GPU threads resumed before the dataset is ready, fixed rare duplicate shares.
+- Fixed, `--bench` and `--stress` could remove the pools from the config file.
 
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.
