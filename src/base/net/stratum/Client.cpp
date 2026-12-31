@@ -305,10 +305,13 @@ void xmrig::Client::tick(uint64_t now)
 {
     if (m_state == ConnectedState) {
         if (m_expire && now > m_expire) {
-            LOG_DEBUG_ERR("[%s] timeout", url());
+            if (!isQuiet()) {
+                LOG_ERR("%s " RED("response timeout"), tag());
+            }
+
             close();
         }
-        else if (m_keepAlive && now > m_keepAlive) {
+        else if (!m_expire && m_keepAlive && now > m_keepAlive) {
             ping();
         }
 
@@ -571,8 +574,13 @@ int64_t xmrig::Client::send(size_t size)
         }
     }
 
-    m_expire = Chrono::steadyMSecs() + kResponseTimeout;
-    startTimeout();
+    const uint64_t now = Chrono::steadyMSecs();
+    if (!m_expire) {
+        m_expire = now + kResponseTimeout;
+    }
+
+    resetKeepAlive(now);
+
     return m_sequence++;
 }
 
@@ -613,6 +621,7 @@ void xmrig::Client::handshake()
     else
 #   endif
     {
+        m_expire = 0;
         login();
     }
 }
@@ -656,7 +665,9 @@ void xmrig::Client::login()
 
     JsonRequest::create(doc, 1, "login", params);
 
-    send(doc);
+    if (send(doc) >= 0) {
+        m_controlId = 1;
+    }
 }
 
 
@@ -747,7 +758,19 @@ void xmrig::Client::parse(char *line, size_t len)
     }
 
     if (id.IsInt64()) {
-        return parseResponse(id.GetInt64(), Json::getValue(doc, "result"), error);
+        const int64_t seq = id.GetInt64();
+        if (!parseResponse(seq, Json::getValue(doc, "result"), error) || m_state != ConnectedState) {
+            return;
+        }
+
+        if (seq == m_controlId) {
+            m_controlId = 0;
+        }
+
+        const bool pending = m_controlId > 0 || !m_callbacks.empty() || !m_results.empty();
+        m_expire = pending ? Chrono::steadyMSecs() + kResponseTimeout : 0;
+
+        return;
     }
 
     if (!method) {
@@ -798,7 +821,7 @@ void xmrig::Client::parseExtensions(const rapidjson::Value &result)
         }
         else if (strcmp(name, "keepalive") == 0) {
             setExtension(EXT_KEEPALIVE, true);
-            startTimeout();
+            resetKeepAlive(Chrono::steadyMSecs());
         }
 #       ifdef XMRIG_FEATURE_TLS
         else if (strcmp(name, "tls") == 0) {
@@ -825,31 +848,37 @@ void xmrig::Client::parseNotification(const char *method, const rapidjson::Value
 }
 
 
-void xmrig::Client::parseResponse(int64_t id, const rapidjson::Value &result, const rapidjson::Value &error)
+bool xmrig::Client::parseResponse(int64_t id, const rapidjson::Value &result, const rapidjson::Value &error)
 {
     if (handleResponse(id, result, error)) {
-        return;
+        return true;
     }
 
+    const bool control = m_controlId > 0 && id == m_controlId;
     if (error.IsObject()) {
         const char *message = error["message"].GetString();
 
-        if (!handleSubmitResponse(id, message) && !isQuiet()) {
+        const bool submitted = handleSubmitResponse(id, message);
+        if (!submitted && !isQuiet()) {
             LOG_ERR("%s " RED("error: ") RED_BOLD("\"%s\"") RED(", code: ") RED_BOLD("%d"), tag(), message, Json::getInt(error, "code"));
         }
 
-        if (m_id == 1 || isCriticalError(message)) {
+        if ((control && id == 1) || isCriticalError(message)) {
             close();
         }
 
-        return;
+        return submitted || control;
+    }
+
+    if (control && id != 1) {
+        return !result.IsNull() || !error.IsNull();
     }
 
     if (!result.IsObject()) {
-        return;
+        return m_results.erase(id) > 0;
     }
 
-    if (id == 1) {
+    if (control) {
         int code = -1;
         if (!parseLogin(result, &code)) {
             if (!isQuiet()) {
@@ -857,7 +886,7 @@ void xmrig::Client::parseResponse(int64_t id, const rapidjson::Value &result, co
             }
 
             close();
-            return;
+            return false;
         }
 
         m_failures = 0;
@@ -867,10 +896,10 @@ void xmrig::Client::parseResponse(int64_t id, const rapidjson::Value &result, co
             m_listener->onJobReceived(this, m_job, Json::getObject(result, "job"));
         }
 
-        return;
+        return true;
     }
 
-    handleSubmitResponse(id);
+    return handleSubmitResponse(id);
 }
 
 
@@ -878,7 +907,18 @@ void xmrig::Client::ping()
 {
     const int len = snprintf(m_sendBuf.data(), m_sendBuf.size(), "{\"id\":%" PRId64 ",\"jsonrpc\":\"2.0\",\"method\":\"keepalived\",\"params\":{\"id\":\"%s\"}}\n", m_sequence, m_rpcId.data());
     if (0 < len && static_cast<size_t>(len) < m_sendBuf.size()) {
-        send(len);
+        const int64_t id = send(len);
+        if (id < 0) {
+            return;
+        }
+
+        if (m_extensions.test(EXT_KEEPALIVE)) {
+            m_controlId = id;
+        }
+        else {
+            // Pools that don't advertise keepalive may ignore the ping.
+            m_expire = 0;
+        }
     }
 }
 
@@ -941,7 +981,9 @@ void xmrig::Client::reconnect()
         return;
     }
 
+    m_controlId = 0;
     m_keepAlive = 0;
+    m_extensions.reset();
 
     if (m_failures == -1) {
         return m_listener->onClose(this, -1);
@@ -983,14 +1025,11 @@ void xmrig::Client::setState(SocketState state)
 }
 
 
-void xmrig::Client::startTimeout()
+void xmrig::Client::resetKeepAlive(uint64_t now)
 {
-    m_expire = 0;
-
     if (has<EXT_KEEPALIVE>()) {
         const uint64_t ms = static_cast<uint64_t>(m_pool.keepAlive() > 0 ? m_pool.keepAlive() : Pool::kKeepAliveTimeout) * 1000;
-
-        m_keepAlive = Chrono::steadyMSecs() + ms;
+        m_keepAlive = now + ms;
     }
 }
 
