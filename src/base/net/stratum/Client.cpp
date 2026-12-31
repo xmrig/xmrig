@@ -305,7 +305,10 @@ void xmrig::Client::tick(uint64_t now)
 {
     if (m_state == ConnectedState) {
         if (m_expire && now > m_expire) {
-            LOG_DEBUG_ERR("[%s] timeout", url());
+            if (!isQuiet()) {
+                LOG_ERR("%s " RED("response timeout"), tag());
+            }
+
             close();
         }
         else if (!m_expire && m_keepAlive && now > m_keepAlive) {
@@ -868,11 +871,11 @@ bool xmrig::Client::parseResponse(int64_t id, const rapidjson::Value &result, co
     }
 
     if (control && id != 1) {
-        return !result.IsNull();
+        return !result.IsNull() || !error.IsNull();
     }
 
     if (!result.IsObject()) {
-        return false;
+        return m_results.erase(id) > 0;
     }
 
     if (control) {
@@ -904,7 +907,18 @@ void xmrig::Client::ping()
 {
     const int len = snprintf(m_sendBuf.data(), m_sendBuf.size(), "{\"id\":%" PRId64 ",\"jsonrpc\":\"2.0\",\"method\":\"keepalived\",\"params\":{\"id\":\"%s\"}}\n", m_sequence, m_rpcId.data());
     if (0 < len && static_cast<size_t>(len) < m_sendBuf.size()) {
-        m_controlId = send(len);
+        const int64_t id = send(len);
+        if (id < 0) {
+            return;
+        }
+
+        if (m_extensions.test(EXT_KEEPALIVE)) {
+            m_controlId = id;
+        }
+        else {
+            // Pools that don't advertise keepalive may ignore the ping.
+            m_expire = 0;
+        }
     }
 }
 
