@@ -99,7 +99,7 @@ void xmrig::RxQueue::enqueue(const RxSeed &seed, const std::vector<uint32_t> &no
         }
     }
 
-    if (m_state == STATE_PENDING && m_seed == seed) {
+    if (m_state == STATE_PENDING && m_seed == seed && m_seed.algorithm() == seed.algorithm()) {
         return;
     }
 
