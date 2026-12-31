@@ -23,6 +23,7 @@
 
 #include <bitset>
 #include <map>
+#include <memory>
 #include <uv.h>
 #include <vector>
 
@@ -135,12 +136,15 @@ private:
     std::vector<char> m_sendBuf;
     std::vector<char> m_tempBuf;
     String m_rpcId;
-    Tls *m_tls                  = nullptr;
     uint64_t m_expire           = 0;
     uint64_t m_jobs             = 0;
     uint64_t m_keepAlive        = 0;
     uintptr_t m_key             = 0;
     uv_tcp_t *m_socket          = nullptr;
+
+#   ifdef XMRIG_FEATURE_TLS
+    std::unique_ptr<Tls> m_tls;
+#   endif
 
     static Storage<Client> m_storage;
 };
