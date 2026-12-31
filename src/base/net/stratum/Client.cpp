@@ -675,6 +675,7 @@ void xmrig::Client::onClose()
 {
     m_callbacks.clear();
     m_results.clear();
+    m_job = Job();
 
     delete m_socket;
 
