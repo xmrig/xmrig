@@ -66,6 +66,27 @@ static std::string toUtf8(const std::wstring &str)
 }
 
 
+static bool writeAndClose(HANDLE file, const char *data, size_t size, bool truncate)
+{
+    DWORD written = 0;
+    const bool saved = WriteFile(file, data, static_cast<DWORD>(size), &written, nullptr) && written == size
+                       && (!truncate || SetEndOfFile(file)) && FlushFileBuffers(file);
+
+    return CloseHandle(file) && saved;
+}
+
+
+static bool saveInPlace(const std::wstring &path, const char *data, size_t size, DWORD error)
+{
+    if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION) {
+        return false;
+    }
+
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    return file != INVALID_HANDLE_VALUE && writeAndClose(file, data, size, true);
+}
+
+
 #if defined(_MSC_VER) || defined(_LIBCPP_HAS_OPEN_WITH_WCHAR)
 #   define OPEN_IFS(name)                                                               \
     std::ifstream ifs(toUtf16(name).c_str(), std::ios_base::in | std::ios_base::binary);\
@@ -147,8 +168,13 @@ bool xmrig::Json::saveFile(const char *fileName, const char *data, size_t size)
         }
 
         file = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file != INVALID_HANDLE_VALUE || GetLastError() != ERROR_FILE_EXISTS) {
+        if (file != INVALID_HANDLE_VALUE) {
             break;
+        }
+
+        const DWORD error = GetLastError();
+        if (error != ERROR_FILE_EXISTS) {
+            return exists && saveInPlace(path, data, size, error);
         }
     }
 
@@ -156,9 +182,8 @@ bool xmrig::Json::saveFile(const char *fileName, const char *data, size_t size)
         return false;
     }
 
-    DWORD written = 0;
-    const bool saved = WriteFile(file, data, static_cast<DWORD>(size), &written, nullptr) && written == size && FlushFileBuffers(file);
-    if (CloseHandle(file) && saved) {
+    DWORD error = ERROR_SUCCESS;
+    if (writeAndClose(file, data, size, false)) {
         if (!exists) {
             if (MoveFileW(tmp.c_str(), path.c_str())) {
                 return true;
@@ -171,7 +196,11 @@ bool xmrig::Json::saveFile(const char *fileName, const char *data, size_t size)
 
             return true;
         }
-        else if (GetLastError() == ERROR_UNABLE_TO_MOVE_REPLACEMENT_2) {
+        else {
+            error = GetLastError();
+        }
+
+        if (error == ERROR_UNABLE_TO_MOVE_REPLACEMENT_2) {
             // ReplaceFile moved the original to the backup before the final rename failed.
             if (!MoveFileW(backup.c_str(), path.c_str())) {
                 LOG_ERR("Unable to restore configuration from \"%s\".", toUtf8(backup).c_str());
@@ -180,7 +209,7 @@ bool xmrig::Json::saveFile(const char *fileName, const char *data, size_t size)
     }
 
     DeleteFileW(tmp.c_str());
-    return false;
+    return error != ERROR_SUCCESS && saveInPlace(path, data, size, error);
 }
 
 

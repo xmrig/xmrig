@@ -19,6 +19,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <fstream>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -27,6 +28,52 @@
 #include "base/io/json/Json.h"
 #include "3rdparty/rapidjson/document.h"
 #include "3rdparty/rapidjson/istreamwrapper.h"
+
+
+namespace xmrig {
+
+
+static bool writeAll(int fd, const char *data, size_t size)
+{
+    while (size) {
+        const auto written = write(fd, data, size);
+        if (written < 0 && errno == EINTR) {
+            continue;
+        }
+
+        if (written <= 0) {
+            return false;
+        }
+
+        data += written;
+        size -= static_cast<size_t>(written);
+    }
+
+    return true;
+}
+
+
+static bool saveInPlace(const std::string &path, const struct stat &st, const char *data, size_t size, int error)
+{
+    // Only fall back when replacement is blocked, never on a full disk or quota.
+    if (error != EACCES && error != EPERM && error != EBUSY && error != EROFS && error != EXDEV && error != ENOTSUP) {
+        return false;
+    }
+
+    const int fd = open(path.c_str(), O_WRONLY | O_NOFOLLOW);
+    if (fd < 0) {
+        return false;
+    }
+
+    struct stat target{};
+    const bool saved = fstat(fd, &target) == 0 && target.st_dev == st.st_dev && target.st_ino == st.st_ino
+                       && writeAll(fd, data, size) && ftruncate(fd, static_cast<off_t>(size)) == 0 && fsync(fd) == 0;
+
+    return close(fd) == 0 && saved;
+}
+
+
+} // namespace xmrig
 
 
 bool xmrig::Json::get(const char *fileName, rapidjson::Document &doc)
@@ -72,35 +119,27 @@ bool xmrig::Json::saveFile(const char *fileName, const char *data, size_t size)
     std::string tmp = path.substr(0, path.find_last_of('/') + 1) + ".xmrig-XXXXXX";
     const int fd = mkstemp(&tmp[0]);
     if (fd < 0) {
-        return false;
+        return exists && saveInPlace(path, st, data, size, errno);
     }
 
-    while (size) {
-        const auto written = write(fd, data, size);
-        if (written < 0 && errno == EINTR) {
-            continue;
+    int error = 0;
+    const bool written = writeAll(fd, data, size);
+    if (written && exists && (fchown(fd, st.st_uid, st.st_gid) != 0 || fchmod(fd, st.st_mode & 0777) != 0)) {
+        error = errno;
+    }
+
+    const bool saved = written && !error && fsync(fd) == 0;
+    const bool closed = close(fd) == 0;
+    if (saved && closed) {
+        if (rename(tmp.c_str(), path.c_str()) == 0) {
+            return true;
         }
 
-        if (written <= 0) {
-            break;
-        }
-
-        data += written;
-        size -= static_cast<size_t>(written);
+        error = errno;
     }
 
-    bool saved = size == 0;
-    if (saved && exists) {
-        saved = fchown(fd, st.st_uid, st.st_gid) == 0 && fchmod(fd, st.st_mode & 0777) == 0;
-    }
-
-    saved = saved && fsync(fd) == 0;
-    if (close(fd) != 0 || !saved || rename(tmp.c_str(), path.c_str()) != 0) {
-        unlink(tmp.c_str());
-        return false;
-    }
-
-    return true;
+    unlink(tmp.c_str());
+    return exists && closed && error && saveInPlace(path, st, data, size, error);
 }
 
 
