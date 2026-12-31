@@ -290,20 +290,23 @@ void hashAndFillAes1Rx4(void *scratchpad, size_t scratchpadSize, void *hash, voi
 {
 	PROFILE_SCOPE(RandomX_AES);
 
+	xmrig::ICpuInfo* info = xmrig::Cpu::info();
+	(void) info; // silence "unused variable" warnings
+
 #ifdef XMRIG_RISCV
-	if (xmrig::Cpu::info()->hasAES()) {
+	if (info->hasAES()) {
 		hashAndFillAes1Rx4_zvkned(scratchpad, scratchpadSize, hash, fill_state);
 		return;
 	}
 
-	if (xmrig::Cpu::info()->hasRISCV_Vector()) {
+	if (info->hasRISCV_Vector()) {
 		hashAndFillAes1Rx4_RVV(scratchpad, scratchpadSize, hash, fill_state);
 		return;
 	}
 #endif
 
 #ifdef XMRIG_VAES
-	if (xmrig::Cpu::info()->arch() == xmrig::ICpuInfo::ARCH_ZEN5) {
+	if (info->arch() == xmrig::ICpuInfo::ARCH_ZEN5 && info->has(xmrig::ICpuInfo::FLAG_AVX512F) && info->has(xmrig::ICpuInfo::FLAG_VAES)) {
 		hashAndFillAes1Rx4_VAES512(scratchpad, scratchpadSize, hash, fill_state);
 		return;
 	}
@@ -479,13 +482,14 @@ void SelectSoftAESImpl(size_t threadsCount)
 
 			for (size_t t = 0; t < threadsCount; ++t) {
 				threads.emplace_back([&, t]() {
-					std::vector<uint8_t> scratchpad(10 * 1024);
+					std::vector<uint8_t> buf(10 * 1024 + 64);
+					uint8_t* scratchpad = buf.data() + ((64 - (reinterpret_cast<uintptr_t>(buf.data()) % 64)) % 64);
 
-					alignas(16) uint8_t hash[64] = {};
-					alignas(16) uint8_t state[64] = {};
+					alignas(64) uint8_t hash[64] = {};
+					alignas(64) uint8_t state[64] = {};
 
 					do {
-						(*impl[i])(scratchpad.data(), scratchpad.size(), hash, state);
+						(*impl[i])(scratchpad, 10 * 1024, hash, state);
 						++count[t];
 					} while (xmrig::Chrono::highResolutionMSecs() - t1 < test_length_ms);
 				});
