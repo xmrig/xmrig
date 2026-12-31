@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -28,11 +28,11 @@
 #include "backend/opencl/wrappers/OclLib.h"
 #include "base/io/log/Log.h"
 #include "base/io/log/Tags.h"
-#include "base/tools/Baton.h"
 #include "base/tools/Chrono.h"
 #include "crypto/kawpow/KPHash.h"
 
 
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <regex>
@@ -48,9 +48,8 @@ namespace xmrig {
 class KawPowCacheEntry
 {
 public:
-    inline KawPowCacheEntry(const Algorithm &algo, uint64_t period, uint32_t worksize, uint32_t index, cl_program program, cl_kernel kernel) :
+    inline KawPowCacheEntry(const Algorithm &algo, uint64_t period, uint32_t worksize, uint32_t index, cl_program program) :
         program(program),
-        kernel(kernel),
         m_algo(algo),
         m_index(index),
         m_period(period),
@@ -60,10 +59,9 @@ public:
     inline bool isExpired(uint64_t period) const                                                       { return m_period + 1 < period; }
     inline bool match(const Algorithm &algo, uint64_t period, uint32_t worksize, uint32_t index) const { return m_algo == algo && m_period == period && m_worksize == worksize && m_index == index; }
     inline bool match(const IOclRunner &runner, uint64_t period, uint32_t worksize) const              { return match(runner.algorithm(), period, worksize, runner.deviceIndex()); }
-    inline void release() const                                                                        { OclLib::release(kernel); OclLib::release(program); }
+    inline void release() const                                                                        { OclLib::release(program); }
 
     cl_program program;
-    cl_kernel kernel;
 
 private:
     Algorithm m_algo;
@@ -78,35 +76,44 @@ class KawPowCache
 public:
     KawPowCache() = default;
 
-    inline cl_kernel search(const IOclRunner &runner, uint64_t period, uint32_t worksize) { return search(runner.algorithm(), period, worksize, runner.deviceIndex()); }
+    inline bool has(const IOclRunner &runner, uint64_t period, uint32_t worksize) { return has(runner.algorithm(), period, worksize, runner.deviceIndex()); }
 
 
-    inline cl_kernel search(const Algorithm &algo, uint64_t period, uint32_t worksize, uint32_t index)
+    inline bool has(const Algorithm &algo, uint64_t period, uint32_t worksize, uint32_t index)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
 
-        for (const auto &entry : m_data) {
-            if (entry.match(algo, period, worksize, index)) {
-                return entry.kernel;
-            }
-        }
-
-        return nullptr;
+        return search(algo, period, worksize, index) != nullptr;
     }
 
 
-    void add(const Algorithm &algo, uint64_t period, uint32_t worksize, uint32_t index, cl_program program, cl_kernel kernel)
+    // The kernel belongs to the caller and keeps the program alive after gc() or clear()
+    cl_kernel createKernel(const IOclRunner &runner, uint64_t period, uint32_t worksize)
     {
+        std::lock_guard<std::mutex> lock(m_mutex);
+
+        cl_program program = search(runner.algorithm(), period, worksize, runner.deviceIndex());
+        if (!program) {
+            return nullptr;
+        }
+
+        cl_int ret = 0;
+
+        return OclLib::createKernel(program, "progpow_search", &ret);
+    }
+
+
+    void add(const Algorithm &algo, uint64_t period, uint32_t worksize, uint32_t index, cl_program program)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+
         if (search(algo, period, worksize, index)) {
-            OclLib::release(kernel);
             OclLib::release(program);
             return;
         }
 
-        std::lock_guard<std::mutex> lock(m_mutex);
-
         gc(period);
-        m_data.emplace_back(algo, period, worksize, index, program, kernel);
+        m_data.emplace_back(algo, period, worksize, index, program);
     }
 
 
@@ -123,6 +130,18 @@ public:
 
 
 private:
+    cl_program search(const Algorithm &algo, uint64_t period, uint32_t worksize, uint32_t index) const
+    {
+        for (const auto &entry : m_data) {
+            if (entry.match(algo, period, worksize, index)) {
+                return entry.program;
+            }
+        }
+
+        return nullptr;
+    }
+
+
     void gc(uint64_t period)
     {
         for (size_t i = 0; i < m_data.size();) {
@@ -153,18 +172,29 @@ static KawPowCache cache;
 #define mix_dst()   ("mix[" + std::to_string(mix_seq_dst[(mix_seq_dst_cnt++) % KPHash::REGS]) + "]")
 #define mix_cache() ("mix[" + std::to_string(mix_seq_cache[(mix_seq_cache_cnt++) % KPHash::REGS]) + "]")
 
-class KawPowBaton : public Baton<uv_work_t>
+// Copies all that is needed from the runner, it can be deleted before the build starts
+class KawPowBaton
 {
 public:
-    inline KawPowBaton(const IOclRunner& runner, uint64_t period, uint32_t worksize) :
-        runner(runner),
-        period(period),
-        worksize(worksize)
+    inline KawPowBaton(const IOclRunner& runner, uint64_t period, uint32_t worksize, uint64_t generation = 0) :
+        algo(runner.algorithm()),
+        ctx(runner.ctx()),
+        device(runner.data().device.id()),
+        options(runner.buildOptions()),
+        index(runner.deviceIndex()),
+        worksize(worksize),
+        generation(generation),
+        period(period)
     {}
 
-    const IOclRunner& runner;
-    const uint64_t period;
+    const Algorithm algo;
+    const cl_context ctx;
+    const cl_device_id device;
+    const std::string options;
+    const uint32_t index;
     const uint32_t worksize;
+    const uint64_t generation;
+    const uint64_t period;
 };
 
 
@@ -182,62 +212,74 @@ public:
 
     void build_async(const IOclRunner& runner, uint64_t period, uint32_t worksize);
 
-    cl_kernel build(const IOclRunner &runner, uint64_t period, uint32_t worksize)
+    bool build(const KawPowBaton &baton, bool async)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
 
+        // After cancel() the context can be gone too
+        if (async && baton.generation != m_generation) {
+            return false;
+        }
+
         const uint64_t ts = Chrono::steadyMSecs();
 
-        cl_kernel kernel = cache.search(runner, period, worksize);
-        if (kernel) {
-            return kernel;
+        if (cache.has(baton.algo, baton.period, baton.worksize, baton.index)) {
+            return true;
+        }
+
+        const uint64_t epoch = (baton.period * KPHash::PERIOD_LENGTH) / KPHash::EPOCH_LENGTH;
+        if (epoch >= sizeof(dag_sizes) / sizeof(dag_sizes[0])) {
+            return false;
         }
 
         cl_int ret = 0;
-        const std::string source = getSource(period);
-        cl_device_id device      = runner.data().device.id();
+        const std::string source = getSource(baton.period);
         const char *s            = source.c_str();
 
-        cl_program program = OclLib::createProgramWithSource(runner.ctx(), 1, &s, nullptr, &ret);
+        cl_program program = OclLib::createProgramWithSource(baton.ctx, 1, &s, nullptr, &ret);
         if (ret != CL_SUCCESS) {
-            return nullptr;
+            return false;
         }
 
         std::string options = " -DPROGPOW_DAG_ELEMENTS=";
 
-        const uint64_t epoch = (period * KPHash::PERIOD_LENGTH) / KPHash::EPOCH_LENGTH;
         const uint64_t dag_elements = dag_sizes[epoch] / 256;
 
         options += std::to_string(dag_elements);
 
         options += " -DGROUP_SIZE=";
-        options += std::to_string(worksize);
+        options += std::to_string(baton.worksize);
 
-        options += runner.buildOptions();
+        options += baton.options;
 
-        if (OclLib::buildProgram(program, 1, &device, options.c_str()) != CL_SUCCESS) {
-            printf("BUILD LOG:\n%s\n", OclLib::getProgramBuildLog(program, device).data());
+        if (OclLib::buildProgram(program, 1, &baton.device, options.c_str()) != CL_SUCCESS) {
+            printf("BUILD LOG:\n%s\n", OclLib::getProgramBuildLog(program, baton.device).data());
 
             OclLib::release(program);
-            return nullptr;
+            return false;
         }
 
-        kernel = OclLib::createKernel(program, "progpow_search", &ret);
-        if (ret != CL_SUCCESS) {
-            OclLib::release(program);
-            return nullptr;
-        }
+        LOG_INFO("%s " YELLOW("KawPow") " program for period " WHITE_BOLD("%" PRIu64) " compiled " BLACK_BOLD("(%" PRIu64 "ms)"), Tags::opencl(), baton.period, Chrono::steadyMSecs() - ts);
 
-        LOG_INFO("%s " YELLOW("KawPow") " program for period " WHITE_BOLD("%" PRIu64) " compiled " BLACK_BOLD("(%" PRIu64 "ms)"), Tags::opencl(), period, Chrono::steadyMSecs() - ts);
+        cache.add(baton.algo, baton.period, baton.worksize, baton.index, program);
 
-        cache.add(runner.algorithm(), period, worksize, runner.deviceIndex(), program, kernel);
+        return true;
+    }
 
-        return kernel;
+
+    // Drops all waiting builds and waits for the running one
+    void cancel()
+    {
+        ++m_generation;
+
+        std::lock_guard<std::mutex> lock(m_mutex);
     }
 
 
 private:
     std::mutex m_mutex;
+    std::mutex m_batonsMutex;
+    std::atomic<uint64_t> m_generation{ 0 };
 
     typedef struct {
         uint32_t z, w, jsr, jcong;
@@ -417,7 +459,7 @@ static KawPowBuilder builder;
 
 void KawPowBuilder::build_async(const IOclRunner& runner, uint64_t period, uint32_t worksize)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::mutex> lock(m_batonsMutex);
 
     if (!m_loop) {
         m_loop = new uv_loop_t{};
@@ -436,12 +478,12 @@ void KawPowBuilder::build_async(const IOclRunner& runner, uint64_t period, uint3
                 {
                     KawPowBuilder* b = reinterpret_cast<KawPowBuilder*>(handle->data);
 
-                    std::lock_guard<std::mutex> lock(b->m_mutex);
+                    std::lock_guard<std::mutex> lock(b->m_batonsMutex);
                     batons = std::move(b->m_batons);
                 }
 
                 for (const KawPowBaton& baton : batons) {
-                    builder.build(baton.runner, baton.period, baton.worksize);
+                    builder.build(baton, true);
                 }
             });
 
@@ -451,7 +493,7 @@ void KawPowBuilder::build_async(const IOclRunner& runner, uint64_t period, uint3
         uv_thread_create(&m_loopThread, loop, this);
     }
 
-    m_batons.emplace_back(runner, period, worksize);
+    m_batons.emplace_back(runner, period, worksize, m_generation);
     uv_async_send(&m_batonAsync);
 }
 
@@ -460,21 +502,24 @@ cl_kernel OclKawPow::get(const IOclRunner &runner, uint64_t height, uint32_t wor
 {
     const uint64_t period = height / KPHash::PERIOD_LENGTH;
 
-    if (!cache.search(runner, period + 1, worksize)) {
+    if (!cache.has(runner, period + 1, worksize)) {
         builder.build_async(runner, period + 1, worksize);
     }
 
-    cl_kernel kernel = cache.search(runner, period, worksize);
-    if (kernel) {
-        return kernel;
+    cl_kernel kernel = cache.createKernel(runner, period, worksize);
+
+    // If other threads already mine a newer period, the program can be gone again right after the build
+    for (int i = 0; i < 3 && !kernel && builder.build(KawPowBaton(runner, period, worksize), false); ++i) {
+        kernel = cache.createKernel(runner, period, worksize);
     }
 
-    return builder.build(runner, period, worksize);
+    return kernel;
 }
 
 
 void OclKawPow::clear()
 {
+    builder.cancel();
     cache.clear();
 }
 

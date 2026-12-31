@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -63,6 +63,7 @@ OclKawPowRunner::OclKawPowRunner(size_t index, const OclLaunchData &data) : OclB
 
 OclKawPowRunner::~OclKawPowRunner()
 {
+    OclLib::release(m_searchKernel);
     OclLib::release(m_lightCache);
     OclLib::release(m_dag);
 
@@ -117,20 +118,30 @@ void OclKawPowRunner::run(uint32_t nonce, uint32_t /*nonce_offset*/, uint32_t *h
 void OclKawPowRunner::set(const Job &job, uint8_t *blob)
 {
     m_blockHeight = static_cast<uint32_t>(job.height());
+
+    OclLib::release(m_searchKernel);
+    m_searchKernel = nullptr; // get() can throw
     m_searchKernel = OclKawPow::get(*this, m_blockHeight, m_workGroupSize);
+    if (!m_searchKernel) {
+        throw std::runtime_error(OclError::toString(CL_INVALID_KERNEL));
+    }
 
     const uint32_t epoch = m_blockHeight / KPHash::EPOCH_LENGTH;
 
     const uint64_t dag_size = KPCache::dag_size(epoch);
     if (dag_size > m_dagCapacity) {
         OclLib::release(m_dag);
+        m_dag         = nullptr;
+        m_dagCapacity = 0;
+        m_epoch       = 0xFFFFFFFFUL;
 
-        m_dagCapacity = VirtualMemory::align(dag_size, 16 * 1024 * 1024);
-        m_dag = OclLib::createBuffer(m_ctx, CL_MEM_READ_WRITE, m_dagCapacity);
+        const size_t capacity = VirtualMemory::align(dag_size, 16 * 1024 * 1024);
+        m_dag         = OclLib::createBuffer(m_ctx, CL_MEM_READ_WRITE, capacity);
+        m_dagCapacity = capacity;
     }
 
     if (epoch != m_epoch) {
-        m_epoch = epoch;
+        m_epoch = 0xFFFFFFFFUL;
 
         {
             std::lock_guard<std::mutex> lock(KPCache::s_cacheMutex);
@@ -139,9 +150,12 @@ void OclKawPowRunner::set(const Job &job, uint8_t *blob)
 
             if (KPCache::s_cache.size() > m_lightCacheCapacity) {
                 OclLib::release(m_lightCache);
+                m_lightCache         = nullptr;
+                m_lightCacheCapacity = 0;
 
-                m_lightCacheCapacity = VirtualMemory::align(KPCache::s_cache.size());
-                m_lightCache = OclLib::createBuffer(m_ctx, CL_MEM_READ_ONLY, m_lightCacheCapacity);
+                const size_t capacity = VirtualMemory::align(KPCache::s_cache.size());
+                m_lightCache         = OclLib::createBuffer(m_ctx, CL_MEM_READ_ONLY, capacity);
+                m_lightCacheCapacity = capacity;
             }
 
             m_lightCacheSize = KPCache::s_cache.size();
@@ -161,6 +175,7 @@ void OclKawPowRunner::set(const Job &job, uint8_t *blob)
         }
 
         OclLib::finish(m_queue);
+        m_epoch = epoch;
 
         LOG_INFO("%s " YELLOW("KawPow") " DAG for epoch " WHITE_BOLD("%u") " calculated " BLACK_BOLD("(%" PRIu64 "ms)"), Tags::opencl(), epoch, Chrono::steadyMSecs() - start_ms);
     }
@@ -183,10 +198,9 @@ void OclKawPowRunner::set(const Job &job, uint8_t *blob)
 void OclKawPowRunner::jobEarlyNotification(const Job&)
 {
     const uint32_t one = 1;
-    const cl_int ret = OclLib::enqueueWriteBuffer(m_controlQueue, m_stop, CL_TRUE, 0, sizeof(one), &one, 0, nullptr, nullptr);
-    if (ret != CL_SUCCESS) {
-        throw std::runtime_error(OclError::toString(ret));
-    }
+
+    // Only an optimisation and called on the main thread, an error must not end the miner
+    OclLib::enqueueWriteBuffer(m_controlQueue, m_stop, CL_TRUE, 0, sizeof(one), &one, 0, nullptr, nullptr);
 }
 
 

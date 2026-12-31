@@ -377,6 +377,10 @@ void xmrig::OclBackend::printHashrate(bool details)
         auto h1 = hashrate()->calc(i, Hashrate::MediumInterval);
         auto h2 = hashrate()->calc(i, Hashrate::LargeInterval);
 
+        h0.second *= scale;
+        h1.second *= scale;
+        h2.second *= scale;
+
         Log::print("| %8zu | %8" PRId64 " | %8s | %8s | %8s |" CYAN_BOLD(" #%u") YELLOW(" %s") " %s",
                     i,
                     data.affinity,
