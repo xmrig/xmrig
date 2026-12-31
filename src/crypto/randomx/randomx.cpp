@@ -478,7 +478,7 @@ extern "C" {
 		delete dataset;
 	}
 
-	randomx_vm* randomx_create_vm(randomx_flags flags, randomx_cache* cache, randomx_dataset* dataset, uint8_t* scratchpad, uint32_t node) {
+	randomx_vm* randomx_create_vm(randomx_flags flags, randomx_cache* cache, randomx_dataset* dataset, uint8_t* scratchpad, uint32_t node, randomx_vm_buf* buf) {
 		assert(cache != nullptr || (flags & RANDOMX_FLAG_FULL_MEM));
 		assert(cache == nullptr || cache->isInitialized());
 		assert(dataset != nullptr || !(flags & RANDOMX_FLAG_FULL_MEM));
@@ -504,47 +504,55 @@ extern "C" {
 		}
 
 
-		void* p = vm_pool[node] + vm_pool_offset[node];
+		void* p = buf ? static_cast<void*>(buf) : (vm_pool[node] + vm_pool_offset[node]);
 		size_t vm_size = 0;
 
 		try {
 			switch (flags & (RANDOMX_FLAG_FULL_MEM | RANDOMX_FLAG_JIT | RANDOMX_FLAG_HARD_AES)) {
 				case RANDOMX_FLAG_DEFAULT:
+					static_assert(sizeof(randomx::InterpretedLightVmDefault) <= sizeof(randomx_vm_buf), "Increase randomx_vm_buf size");
 					vm = new(p) randomx::InterpretedLightVmDefault();
 					vm_size = sizeof(randomx::InterpretedLightVmDefault);
 					break;
 
 				case RANDOMX_FLAG_FULL_MEM:
+					static_assert(sizeof(randomx::InterpretedVmDefault) <= sizeof(randomx_vm_buf), "Increase randomx_vm_buf size");
 					vm = new(p) randomx::InterpretedVmDefault();
 					vm_size = sizeof(randomx::InterpretedVmDefault);
 					break;
 
 				case RANDOMX_FLAG_JIT:
+					static_assert(sizeof(randomx::CompiledLightVmDefault) <= sizeof(randomx_vm_buf), "Increase randomx_vm_buf size");
 					vm = new(p) randomx::CompiledLightVmDefault();
 					vm_size = sizeof(randomx::CompiledLightVmDefault);
 					break;
 
 				case RANDOMX_FLAG_FULL_MEM | RANDOMX_FLAG_JIT:
+					static_assert(sizeof(randomx::CompiledVmDefault) <= sizeof(randomx_vm_buf), "Increase randomx_vm_buf size");
 					vm = new(p) randomx::CompiledVmDefault();
 					vm_size = sizeof(randomx::CompiledVmDefault);
 					break;
 
 				case RANDOMX_FLAG_HARD_AES:
+					static_assert(sizeof(randomx::InterpretedLightVmHardAes) <= sizeof(randomx_vm_buf), "Increase randomx_vm_buf size");
 					vm = new(p) randomx::InterpretedLightVmHardAes();
 					vm_size = sizeof(randomx::InterpretedLightVmHardAes);
 					break;
 
 				case RANDOMX_FLAG_FULL_MEM | RANDOMX_FLAG_HARD_AES:
+					static_assert(sizeof(randomx::InterpretedVmHardAes) <= sizeof(randomx_vm_buf), "Increase randomx_vm_buf size");
 					vm = new(p) randomx::InterpretedVmHardAes();
 					vm_size = sizeof(randomx::InterpretedVmHardAes);
 					break;
 
 				case RANDOMX_FLAG_JIT | RANDOMX_FLAG_HARD_AES:
+					static_assert(sizeof(randomx::CompiledLightVmHardAes) <= sizeof(randomx_vm_buf), "Increase randomx_vm_buf size");
 					vm = new(p) randomx::CompiledLightVmHardAes();
 					vm_size = sizeof(randomx::CompiledLightVmHardAes);
 					break;
 
 				case RANDOMX_FLAG_FULL_MEM | RANDOMX_FLAG_JIT | RANDOMX_FLAG_HARD_AES:
+					static_assert(sizeof(randomx::CompiledVmHardAes) <= sizeof(randomx_vm_buf), "Increase randomx_vm_buf size");
 					vm = new(p) randomx::CompiledVmHardAes();
 					vm_size = sizeof(randomx::CompiledVmHardAes);
 					break;
@@ -568,9 +576,9 @@ extern "C" {
 			vm = nullptr;
 		}
 
-		if (vm) {
+		if (vm && !buf) {
 			vm_pool_offset[node] += vm_size;
-			if (vm_pool_offset[node] + 4096 > VM_POOL_SIZE) {
+			if (vm_pool_offset[node] + sizeof(randomx_vm_buf) > VM_POOL_SIZE) {
 				vm_pool_offset[node] = 0;
 			}
 		}
