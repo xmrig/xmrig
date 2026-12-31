@@ -1,5 +1,6 @@
 # v6.xx.x
 - [#3692](https://github.com/xmrig/xmrig/issues/3692), [#3871](https://github.com/xmrig/xmrig/pull/3871) Online benchmark: switched to `benchmark.xmrig.com`, no longer runs forever if the server does not reply, fixed progress above 100% and too low final hashrate.
+- [#3851](https://github.com/xmrig/xmrig/issues/3851), [#3870](https://github.com/xmrig/xmrig/pull/3870) macOS: fixed hang at startup on Apple M6, the dependencies build scripts now use hwloc 2.16.0.
 - [#3860](https://github.com/xmrig/xmrig/pull/3860) ARM64: fixed RandomX light mode using memory below the stack pointer.
 - [#3861](https://github.com/xmrig/xmrig/pull/3861) RISC-V: fixed misaligned memory access in the RandomX vector JIT.
 - [#3862](https://github.com/xmrig/xmrig/pull/3862) Fixed wrong RandomX v2 hashes in light mode on x86 and in interpreted mode.
@@ -18,6 +19,8 @@
 - [#3895](https://github.com/xmrig/xmrig/pull/3895) RandomX: fixed CPU threads that could stop mining after a seed change.
 - [#3896](https://github.com/xmrig/xmrig/pull/3896) CPU: paused threads no longer wake up periodically.
 - [#3899](https://github.com/xmrig/xmrig/pull/3899) Stratum: fixed crash on zero target, possible crash when switching to a backup pool and memory over-read with a too long session ID.
+- [#3901](https://github.com/xmrig/xmrig/pull/3901) HTTP API: if the server fails to start, for example because the port is in use, the miner now tries again every 10 seconds and no longer crashes on the next config change.
+- [#3911](https://github.com/xmrig/xmrig/pull/3911) Stratum: fixed response timeout (broken since v6.26.0) and refused logins, in both cases the miner now switches to a backup pool. Rejected shares no longer cause a reconnect on the first backup pool.
 - [#564](https://github.com/xmrig/xmrig-proxy/issues/564), [#613](https://github.com/xmrig/xmrig-proxy/pull/613) Log file: logging continues after the file is renamed, truncated or removed, the last lines before exit are no longer lost.
 - [#616](https://github.com/xmrig/xmrig-proxy/pull/616) HTTP API: TLS is now disabled if the `ciphers` option is set, but none of its ciphers is usable (TLS 1.3 ciphers belong to `ciphersuites`).
 - Deprecated algorithms with no live coin: `cn/0`, `cn/1`, `cn/2`, `cn/r`, `cn/fast`, `cn/half`, `cn/xao`, `cn/rto`, `cn/rwz`, `cn/zls`, `cn/double`, `cn/ccx`, `cn-lite/0`, `cn-lite/1`, `cn-heavy/0`, `cn-heavy/tube`, `cn-heavy/xhv`, `cn-pico/tlo`, `rx/graft`, `argon2/chukwav2` and `argon2/ninja`. They still work, but will be removed in v7.0.
