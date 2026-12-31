@@ -128,7 +128,8 @@ static void getResults(JobBundle &bundle, std::vector<JobResult> &results, uint3
             return;
         }
 
-        auto vm = RxVm::create(dataset, memory->scratchpad(), !hwAES, Assembly::NONE, 0);
+        randomx_vm_buf buf;
+        auto vm = RxVm::create(dataset, memory->scratchpad(), !hwAES, Assembly::NONE, 0, &buf);
 
         for (uint32_t nonce : bundle.nonces) {
             *bundle.job.nonce() = nonce;

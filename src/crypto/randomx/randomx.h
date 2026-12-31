@@ -58,6 +58,12 @@ struct randomx_cache;
 class randomx_vm;
 
 
+struct alignas(64) randomx_vm_buf
+{
+	uint8_t data[16384];
+};
+
+
 struct RandomX_ConfigurationBase
 {
 	RandomX_ConfigurationBase();
@@ -283,7 +289,7 @@ RANDOMX_EXPORT void randomx_release_dataset(randomx_dataset *dataset);
  *         (3) cache parameter is NULL and RANDOMX_FLAG_FULL_MEM is not set
  *         (4) dataset parameter is NULL and RANDOMX_FLAG_FULL_MEM is set
 */
-RANDOMX_EXPORT randomx_vm *randomx_create_vm(randomx_flags flags, randomx_cache *cache, randomx_dataset *dataset, uint8_t *scratchpad, uint32_t node);
+RANDOMX_EXPORT randomx_vm *randomx_create_vm(randomx_flags flags, randomx_cache *cache, randomx_dataset *dataset, uint8_t *scratchpad, uint32_t node, randomx_vm_buf* buf);
 
 /**
  * Reinitializes a virtual machine with a new Cache. This function should be called anytime
