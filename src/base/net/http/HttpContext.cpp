@@ -1,7 +1,7 @@
 /* XMRig
  * Copyright (c) 2014-2019 heapwolf    <https://github.com/heapwolf>
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -183,9 +183,20 @@ xmrig::HttpContext *xmrig::HttpContext::get(uint64_t id)
 
 void xmrig::HttpContext::closeAll()
 {
-    for (auto &kv : storage) {
-        if (!uv_is_closing(kv.second->handle())) {
-            uv_close(kv.second->handle(), [](uv_handle_t *handle) -> void { delete reinterpret_cast<HttpContext*>(handle->data); });
+    while (!storage.empty()) {
+        storage.begin()->second->close();
+    }
+}
+
+
+// Only the connections of the API server, our own requests to a daemon must go on
+void xmrig::HttpContext::closeRequests()
+{
+    for (auto it = storage.begin(); it != storage.end();) {
+        auto ctx = (it++)->second;
+
+        if (ctx->isRequest()) {
+            ctx->close();
         }
     }
 }

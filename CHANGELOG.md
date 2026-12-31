@@ -22,6 +22,7 @@
 - [#3901](https://github.com/xmrig/xmrig/pull/3901) HTTP API: if the server fails to start, for example because the port is in use, the miner now tries again every 10 seconds and no longer crashes on the next config change.
 - [#3911](https://github.com/xmrig/xmrig/pull/3911) Stratum: fixed response timeout (broken since v6.26.0) and refused logins, in both cases the miner now switches to a backup pool. Rejected shares no longer cause a reconnect on the first backup pool.
 - [#3915](https://github.com/xmrig/xmrig/pull/3915) RandomX: fixed crash on Zen 5 if AVX-512 is not available or hardware AES is disabled, fixed wrong hashes if the miner was started just before a pool switches from `rx/0` to `rx/2`.
+- [#3916](https://github.com/xmrig/xmrig/pull/3916) RandomX: fixed crash after some time when mining on CPU and GPU together.
 - [#564](https://github.com/xmrig/xmrig-proxy/issues/564), [#613](https://github.com/xmrig/xmrig-proxy/pull/613) Log file: logging continues after the file is renamed, truncated or removed, the last lines before exit are no longer lost.
 - [#616](https://github.com/xmrig/xmrig-proxy/pull/616) HTTP API: TLS is now disabled if the `ciphers` option is set, but none of its ciphers is usable (TLS 1.3 ciphers belong to `ciphersuites`).
 - Deprecated algorithms with no live coin: `cn/0`, `cn/1`, `cn/2`, `cn/r`, `cn/fast`, `cn/half`, `cn/xao`, `cn/rto`, `cn/rwz`, `cn/zls`, `cn/double`, `cn/ccx`, `cn-lite/0`, `cn-lite/1`, `cn-heavy/0`, `cn-heavy/tube`, `cn-heavy/xhv`, `cn-pico/tlo`, `rx/graft`, `argon2/chukwav2` and `argon2/ninja`. They still work, but will be removed in v7.0.
@@ -34,6 +35,7 @@
 - Fixed, a command line option such as `--cpu-priority` or `--http-port` replaced the whole object from the config file, now they are merged.
 - OpenCL: fixed several KawPow crashes and lost shares.
 - OpenCL: fixed per-thread hashrate shown in H/s instead of MH/s (broken since v6.22.2).
+- HTTP API: fixed, changes of the `http` options could crash the miner or stop solo mining.
 
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.

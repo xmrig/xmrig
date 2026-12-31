@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -27,6 +27,11 @@
 #ifdef XMRIG_FEATURE_API
 #   include "base/api/Api.h"
 #   include "hw/api/HwApi.h"
+#endif
+
+
+#ifdef XMRIG_FEATURE_HTTP
+#   include "base/net/http/HttpContext.h"
 #endif
 
 
@@ -77,6 +82,10 @@ void xmrig::Controller::stop()
     Base::stop();
 
     m_network.reset();
+
+#   ifdef XMRIG_FEATURE_HTTP
+    HttpContext::closeAll();
+#   endif
 
     m_miner->stop();
     m_miner.reset();
