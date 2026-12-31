@@ -1,4 +1,5 @@
 # v6.xx.x
+- [#3500](https://github.com/xmrig/xmrig/issues/3500), [#3700](https://github.com/xmrig/xmrig/issues/3700) DNS: fixed host names that the static Linux build could not resolve if the name server answers IPv6 requests with an error.
 - [#3692](https://github.com/xmrig/xmrig/issues/3692), [#3871](https://github.com/xmrig/xmrig/pull/3871) Online benchmark: switched to `benchmark.xmrig.com`, no longer runs forever if the server does not reply, fixed progress above 100% and too low final hashrate.
 - [#3851](https://github.com/xmrig/xmrig/issues/3851), [#3870](https://github.com/xmrig/xmrig/pull/3870) macOS: fixed hang at startup on Apple M6, the dependencies build scripts now use hwloc 2.16.0.
 - [#3860](https://github.com/xmrig/xmrig/pull/3860) ARM64: fixed RandomX light mode using memory below the stack pointer.
@@ -36,6 +37,7 @@
 - OpenCL: fixed several KawPow crashes and lost shares.
 - OpenCL: fixed per-thread hashrate shown in H/s instead of MH/s (broken since v6.22.2).
 - HTTP API: fixed, changes of the `http` options could crash the miner or stop solo mining.
+- DNS: failed lookups are no longer cached and the last known address is used again, fixed possible crashes (broken since v6.24.0).
 
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.

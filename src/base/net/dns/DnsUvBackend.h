@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2025 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2025 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -43,7 +43,7 @@ protected:
     void resolve(const String &host, const std::weak_ptr<IDnsListener> &listener, const DnsConfig &config) override;
 
 private:
-    bool resolve(const String &host);
+    bool resolve(int family);
     void notify();
     void onResolved(int status, addrinfo *res);
 
@@ -51,9 +51,11 @@ private:
 
     DnsRecords m_records;
     int m_ai_family         = 0;
+    int m_family            = 0;
     int m_status            = 0;
     std::deque<std::weak_ptr<IDnsListener>> m_queue;
     std::shared_ptr<uv_getaddrinfo_t> m_req;
+    String m_host;
     uint64_t m_ts           = 0;
     uintptr_t m_key;
 
