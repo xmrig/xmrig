@@ -270,12 +270,6 @@ void xmrig::Client::connect()
         return;
     }
 
-#   ifdef XMRIG_FEATURE_TLS
-    if (m_pool.isTLS()) {
-        m_tls = new Tls(this);
-    }
-#   endif
-
     resolve(m_pool.host());
 }
 
@@ -613,9 +607,11 @@ void xmrig::Client::handshake()
     }
 
 #   ifdef XMRIG_FEATURE_TLS
-    if (isTLS()) {
+    if (m_pool.isTLS()) {
         m_expire = Chrono::steadyMSecs() + kResponseTimeout;
 
+        delete m_tls;
+        m_tls = new Tls(this);
         m_tls->handshake(m_pool.isSNI() ? m_pool.host().data() : nullptr);
     }
     else
@@ -947,12 +943,6 @@ void xmrig::Client::read(ssize_t nread, const uv_buf_t *buf)
         if (m_socks5->isReady()) {
             delete m_socks5;
             m_socks5 = nullptr;
-
-#           ifdef XMRIG_FEATURE_TLS
-            if (m_pool.isTLS() && !m_tls) {
-                m_tls = new Tls(this);
-            }
-#           endif
 
             handshake();
         }

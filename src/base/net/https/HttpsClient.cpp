@@ -43,8 +43,6 @@ xmrig::HttpsClient::HttpsClient(const char *tag, FetchRequest &&req, const std::
         return;
     }
 
-    m_write = BIO_new(BIO_s_mem());
-    m_read  = BIO_new(BIO_s_mem());
     SSL_CTX_set_options(m_ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
 }
 
@@ -81,6 +79,9 @@ void xmrig::HttpsClient::handshake()
     if (!m_ssl) {
         return;
     }
+
+    m_write = BIO_new(BIO_s_mem());
+    m_read  = BIO_new(BIO_s_mem());
 
     SSL_set_connect_state(m_ssl);
     SSL_set_bio(m_ssl, m_read, m_write);
