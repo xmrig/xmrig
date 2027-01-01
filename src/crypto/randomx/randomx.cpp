@@ -87,6 +87,10 @@ RandomX_ConfigurationWownero::RandomX_ConfigurationWownero()
 	fillAes4Rx4_Key[5] = fillAes4Rx4_Key[1];
 	fillAes4Rx4_Key[6] = fillAes4Rx4_Key[2];
 	fillAes4Rx4_Key[7] = fillAes4Rx4_Key[3];
+
+#if (XMRIG_ARM == 8) || defined(XMRIG_RISCV)
+	Apply_Log2();
+#endif
 }
 
 RandomX_ConfigurationArqma::RandomX_ConfigurationArqma()
@@ -97,6 +101,10 @@ RandomX_ConfigurationArqma::RandomX_ConfigurationArqma()
 	ProgramCount = 4;
 	ScratchpadL2_Size = 131072;
 	ScratchpadL3_Size = 262144;
+
+#if (XMRIG_ARM == 8) || defined(XMRIG_RISCV)
+	Apply_Log2();
+#endif
 }
 
 RandomX_ConfigurationGraft::RandomX_ConfigurationGraft()
@@ -205,10 +213,23 @@ RandomX_ConfigurationBase::RandomX_ConfigurationBase()
 		codePrefetchScratchpadTweakedSize = b - a;
 	}
 #	endif
+
+#if (XMRIG_ARM == 8) || defined(XMRIG_RISCV)
+	Apply_Log2();
+#endif
 }
 
 #if (XMRIG_ARM == 8) || defined(XMRIG_RISCV)
 static uint32_t Log2(size_t value) { return (value > 1) ? (Log2(value / 2) + 1) : 0; }
+
+void RandomX_ConfigurationBase::Apply_Log2()
+{
+	Log2_ScratchpadL1 = Log2(ScratchpadL1_Size);
+	Log2_ScratchpadL2 = Log2(ScratchpadL2_Size);
+	Log2_ScratchpadL3 = Log2(ScratchpadL3_Size);
+	Log2_DatasetBaseSize = Log2(DatasetBaseSize);
+	Log2_CacheSize = Log2((ArgonMemory * randomx::ArgonBlockSize) / randomx::CacheLineSize);
+}
 #endif
 
 static int scratchpadPrefetchMode = 1;
@@ -283,19 +304,13 @@ typedef void(randomx::JitCompilerX86::* InstructionGeneratorX86_2)(const randomx
 
 #elif (XMRIG_ARM == 8)
 
-	Log2_ScratchpadL1 = Log2(ScratchpadL1_Size);
-	Log2_ScratchpadL2 = Log2(ScratchpadL2_Size);
-	Log2_ScratchpadL3 = Log2(ScratchpadL3_Size);
-	Log2_DatasetBaseSize = Log2(DatasetBaseSize);
-	Log2_CacheSize = Log2((ArgonMemory * randomx::ArgonBlockSize) / randomx::CacheLineSize);
+	Apply_Log2();
 
 #define JIT_HANDLE(x, prev) randomx::JitCompilerA64::engine[k] = &randomx::JitCompilerA64::h_##x
 
 #elif defined(XMRIG_RISCV)
 
-	Log2_ScratchpadL1 = Log2(ScratchpadL1_Size);
-	Log2_ScratchpadL2 = Log2(ScratchpadL2_Size);
-	Log2_ScratchpadL3 = Log2(ScratchpadL3_Size);
+	Apply_Log2();
 
 #define JIT_HANDLE(x, prev) do { \
 		randomx::JitCompilerRV64::engine[k] = &randomx::JitCompilerRV64::v1_##x; \

@@ -23,7 +23,6 @@
 #include "base/io/log/Tags.h"
 #include "base/kernel/Platform.h"
 #include "base/tools/Chrono.h"
-#include "crypto/rx/RxAlgo.h"
 #include "crypto/rx/RxCache.h"
 #include "crypto/rx/RxDataset.h"
 #include "crypto/rx/RxSeed.h"
@@ -100,11 +99,6 @@ public:
     inline void setSeed(const RxSeed &seed)
     {
         m_ready = false;
-
-        if (m_seed.algorithm() != seed.algorithm()) {
-            RxAlgo::apply(seed.algorithm());
-        }
-
         m_seed = seed;
     }
 
