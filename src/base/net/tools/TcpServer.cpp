@@ -5,8 +5,8 @@
  * Copyright 2014-2016 Wolf9466    <https://github.com/OhGodAPet>
  * Copyright 2016      Jay D Dee   <jayddee246@gmail.com>
  * Copyright 2017-2018 XMR-Stak    <https://github.com/fireice-uk>, <https://github.com/psychocrypt>
- * Copyright 2018-2020 SChernykh   <https://github.com/SChernykh>
- * Copyright 2016-2020 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -66,9 +66,11 @@ int xmrig::TcpServer::bind()
         return UV_EAI_ADDRFAMILY;
     }
 
-    uv_tcp_bind(m_tcp, reinterpret_cast<const sockaddr*>(&m_addr), 0);
+    int rc = uv_tcp_bind(m_tcp, reinterpret_cast<const sockaddr*>(&m_addr), 0);
+    if (rc == 0) {
+        rc = uv_listen(reinterpret_cast<uv_stream_t*>(m_tcp), 511, TcpServer::onConnection);
+    }
 
-    const int rc = uv_listen(reinterpret_cast<uv_stream_t*>(m_tcp), 511, TcpServer::onConnection);
     if (rc != 0) {
         return rc;
     }

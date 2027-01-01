@@ -39,6 +39,7 @@
 - HTTP API: fixed, changes of the `http` options could crash the miner or stop solo mining.
 - DNS: failed lookups are no longer cached and the last known address is used again, fixed possible crashes (broken since v6.24.0).
 - TLS: fixed memory leaks on failed and replaced connections.
+- HTTP API: fixed, errors were ignored if the `host` address or the port could not be used.
 
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.
