@@ -94,6 +94,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 .global DECL(randomx_riscv64_vector_code_end)
 
+.global DECL(randomx_riscv64_vector_size_bytes)
+
 .balign 8
 
 DECL(randomx_riscv64_vector_code_begin):
@@ -1064,6 +1066,13 @@ DECL(randomx_riscv64_vector_program_main_loop_fe_mix_v2_soft_aes):
 DECL(randomx_riscv64_vector_program_end):
 
 DECL(randomx_riscv64_vector_code_end):
+
+.text
+
+// Returns vector register size in bytes
+DECL(randomx_riscv64_vector_size_bytes):
+	vsetvli a0, zero, e8, m1, tu, mu
+	ret
 
 #if defined(__ELF__)
 .section .note.GNU-stack,"",%progbits

@@ -75,6 +75,8 @@ void randomx_riscv64_vector_program_main_loop_fe_mix_v2_soft_aes();
 
 void randomx_riscv64_vector_code_end();
 
+uint64_t randomx_riscv64_vector_size_bytes();
+
 #if defined(__cplusplus)
 }
 #endif
