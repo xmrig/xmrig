@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2027 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2027 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -11,15 +11,15 @@
 #define APP_ID        "xmrig"
 #define APP_NAME      "XMRig"
 #define APP_DESC      "XMRig miner"
-#define APP_VERSION   "6.27.1-dev"
+#define APP_VERSION   "6.28.0-dev"
 #define APP_DOMAIN    "xmrig.com"
 #define APP_SITE      "www.xmrig.com"
-#define APP_COPYRIGHT "Copyright (C) 2016-2026 xmrig.com"
+#define APP_COPYRIGHT "Copyright (C) 2016-2027 xmrig.com"
 #define APP_KIND      "miner"
 
 #define APP_VER_MAJOR  6
-#define APP_VER_MINOR  27
-#define APP_VER_PATCH  1
+#define APP_VER_MINOR  28
+#define APP_VER_PATCH  0
 
 #ifdef _MSC_VER
 #   if (_MSC_VER >= 1950)

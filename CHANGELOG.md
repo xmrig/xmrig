@@ -22,7 +22,12 @@
 - [#3896](https://github.com/xmrig/xmrig/pull/3896) CPU: paused threads no longer wake up periodically.
 - [#3899](https://github.com/xmrig/xmrig/pull/3899) Stratum: fixed crash on zero target, possible crash when switching to a backup pool and memory over-read with a too long session ID.
 - [#3901](https://github.com/xmrig/xmrig/pull/3901) HTTP API: if the server fails to start, for example because the port is in use, the miner now tries again every 10 seconds and no longer crashes on the next config change.
+- [#3903](https://github.com/xmrig/xmrig/pull/3903) Fixed, ping and average share time were wrong after returning from a backup pool.
+- [#3904](https://github.com/xmrig/xmrig/pull/3904) OpenCL and CUDA: fixed fluctuating total hashrate if more than one GPU thread is used.
+- [#3905](https://github.com/xmrig/xmrig/pull/3905) HTTP API: JSON-RPC requests are no longer answered twice.
+- [#3907](https://github.com/xmrig/xmrig/pull/3907) GhostRider: fixed `memory-pool` option, the configured memory pool was not used.
 - [#3911](https://github.com/xmrig/xmrig/pull/3911) Stratum: fixed response timeout (broken since v6.26.0) and refused logins, in both cases the miner now switches to a backup pool. Rejected shares no longer cause a reconnect on the first backup pool.
+- [#3912](https://github.com/xmrig/xmrig/pull/3912) RISC-V: fixed `--version` output, 64-bit builds were shown as 32-bit.
 - [#3915](https://github.com/xmrig/xmrig/pull/3915) RandomX: fixed crash on Zen 5 if AVX-512 is not available or hardware AES is disabled, fixed wrong hashes if the miner was started just before a pool switches from `rx/0` to `rx/2`.
 - [#3916](https://github.com/xmrig/xmrig/pull/3916) RandomX: fixed crash after some time when mining on CPU and GPU together.
 - [#564](https://github.com/xmrig/xmrig-proxy/issues/564), [#613](https://github.com/xmrig/xmrig-proxy/pull/613) Log file: logging continues after the file is renamed, truncated or removed, the last lines before exit are no longer lost.
