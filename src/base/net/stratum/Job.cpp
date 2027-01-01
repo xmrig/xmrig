@@ -427,7 +427,10 @@ void xmrig::Job::generateHashingBlob(String &blob) const
     }
 
     blob = rawBlob();
-    Cvt::toHex(blob.data() + root_hash_offset * 2, 64, root_hash, BlockTemplate::kHashSize);
+
+    if (blob.size() >= (root_hash_offset + BlockTemplate::kHashSize) * 2) {
+        Cvt::toHex(blob.data() + root_hash_offset * 2, 64, root_hash, BlockTemplate::kHashSize);
+    }
 }
 
 

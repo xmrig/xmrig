@@ -6,8 +6,8 @@
  * Copyright (c) 2016      Jay D Dee   <jayddee246@gmail.com>
  * Copyright (c) 2017-2018 XMR-Stak    <https://github.com/fireice-uk>, <https://github.com/psychocrypt>
  * Copyright (c) 2019      Howard Chu  <https://github.com/hyc>
- * Copyright (c) 2018-2023 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2023 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -195,7 +195,8 @@ int64_t xmrig::DaemonClient::submit(const JobResult &result)
     }
 
     if (result.extra_nonce >= 0) {
-        Cvt::toHex(data + m_blocktemplate.offset(BlockTemplate::TX_EXTRA_NONCE_OFFSET) * 2, 8, reinterpret_cast<const uint8_t*>(&result.extra_nonce), 4);
+        const size_t size = std::min(m_blocktemplate.txExtraNonce().size(), sizeof(uint32_t));
+        Cvt::toHex(data + m_blocktemplate.offset(BlockTemplate::TX_EXTRA_NONCE_OFFSET) * 2, size * 2, reinterpret_cast<const uint8_t*>(&result.extra_nonce), size);
     }
 
 #   else
@@ -302,6 +303,10 @@ void xmrig::DaemonClient::onHttpData(const HttpData &data)
             LOG_ERR("%s " RED("JSON decode failed: ") RED_BOLD("\"%s\""), tag(), rapidjson::GetParseError_En(doc.GetParseError()));
         }
 
+        return retry();
+    }
+
+    if (!doc.IsObject()) {
         return retry();
     }
 
@@ -448,7 +453,10 @@ bool xmrig::DaemonClient::parseJob(const rapidjson::Value &params, int *code)
         return jobError("Empty block template received from daemon."); // FIXME
     }
 
-    if (!m_blocktemplate.parse(blocktemplate, m_coin)) {
+    m_currentJobId  = nullptr;
+    m_blocktemplate = BlockTemplate();
+
+    if (!m_blocktemplate.parse(blocktemplate, m_coin) || (m_blocktemplate.hasMinerSignature() && !m_blocktemplate.offset(BlockTemplate::TX_PUBKEY_OFFSET))) {
         return jobError("Invalid block template received from daemon.");
     }
 
@@ -532,7 +540,10 @@ bool xmrig::DaemonClient::parseJob(const rapidjson::Value &params, int *code)
         return false;
     }
 
-    job.setSeedHash(Json::getString(params, "seed_hash"));
+    if (job.algorithm().family() == Algorithm::RANDOM_X && !job.setSeedHash(Json::getString(params, "seed_hash"))) {
+        return jobError("Invalid seed hash received from daemon.");
+    }
+
     job.setHeight(Json::getUint64(params, kHeight));
     job.setDiff(Json::getUint64(params, "difficulty"));
 
@@ -560,10 +571,10 @@ bool xmrig::DaemonClient::parseResponse(int64_t id, const rapidjson::Value &resu
     }
 
     if (error.IsObject()) {
-        const char *message = error["message"].GetString();
+        const char *message = Json::getString(error, "message");
 
         if (!handleSubmitResponse(id, message) && !isQuiet()) {
-            LOG_ERR("[%s:%d] error: " RED_BOLD("\"%s\"") RED_S ", code: %d", m_pool.host().data(), m_pool.port(), message, error["code"].GetInt());
+            LOG_ERR("[%s:%d] error: " RED_BOLD("\"%s\"") RED_S ", code: %d", m_pool.host().data(), m_pool.port(), message, Json::getInt(error, "code"));
         }
 
         return false;
