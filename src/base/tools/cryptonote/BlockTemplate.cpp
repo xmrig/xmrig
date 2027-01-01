@@ -1,8 +1,8 @@
 /* XMRig
  * Copyright (c) 2012-2013 The Cryptonote developers
  * Copyright (c) 2014-2021 The Monero Project
- * Copyright (c) 2018-2023 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2023 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -331,8 +331,8 @@ bool xmrig::BlockTemplate::parse(bool hashes)
 
     setOffset(TX_EXTRA_OFFSET, ar.index());
 
-    BlobReader<true> ar_extra(blob(TX_EXTRA_OFFSET), m_extraSize);
     ar.skip(m_extraSize);
+    BlobReader<true> ar_extra(blob(TX_EXTRA_OFFSET), m_extraSize);
 
     bool pubkey_offset_first = true;
 
@@ -417,6 +417,10 @@ bool xmrig::BlockTemplate::parse(bool hashes)
         // index 1+ other transaction hashes
         //
         // Update: FCMP moved coinbase tx to index 0 to stay consistent with pre-fork layout
+
+        if (m_numHashes > ar.remaining() / kHashSize) {
+            return false;
+        }
 
         m_hashes.clear();
         m_hashes.resize((m_numHashes + (is_fcmp_pp ? 3 : 1)) * kHashSize);

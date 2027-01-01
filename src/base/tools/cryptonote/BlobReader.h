@@ -1,8 +1,8 @@
 /* XMRig
  * Copyright (c) 2012-2013 The Cryptonote developers
  * Copyright (c) 2014-2021 The Monero Project
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -46,7 +46,7 @@ public:
 
     inline bool skip(size_t n)
     {
-        if (m_index + n > m_size) {
+        if (n > remaining()) {
             return outOfRange();
         }
 
@@ -58,7 +58,7 @@ public:
     template<size_t N>
     inline bool operator()(uint8_t(&data)[N])
     {
-        if (m_index + N > m_size) {
+        if (N > remaining()) {
             return outOfRange();
         }
 
@@ -71,7 +71,7 @@ public:
     template<typename T>
     inline bool operator()(T &data, size_t n)
     {
-        if (m_index + n > m_size) {
+        if (n > remaining()) {
             return outOfRange();
         }
 
@@ -100,7 +100,7 @@ private:
         int shift = 0;
 
         do {
-            if (!getByte(t)) {
+            if (shift > 63 || !getByte(t)) {
                 return outOfRange();
             }
 
