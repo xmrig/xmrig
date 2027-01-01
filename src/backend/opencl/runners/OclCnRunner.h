@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -21,6 +21,9 @@
 
 
 #include "backend/opencl/runners/OclBaseRunner.h"
+
+
+#include <memory>
 
 
 namespace xmrig {
@@ -61,10 +64,10 @@ private:
     cl_mem m_states         = nullptr;
     cl_program m_cnr        = nullptr;
     Cn0Kernel *m_cn0        = nullptr;
-    Cn1Kernel *m_cn1        = nullptr;
     Cn2Kernel *m_cn2        = nullptr;
     uint64_t m_height       = 0;
 
+    std::unique_ptr<Cn1Kernel> m_cn1;
     std::vector<cl_mem> m_branches                = { nullptr, nullptr, nullptr, nullptr };
     std::vector<CnBranchKernel *> m_branchKernels = { nullptr, nullptr, nullptr, nullptr };
 };

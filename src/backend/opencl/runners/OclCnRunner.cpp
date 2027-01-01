@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright (c) 2018-2021 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2021 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -60,7 +60,6 @@ xmrig::OclCnRunner::OclCnRunner(size_t index, const OclLaunchData &data) : OclBa
 xmrig::OclCnRunner::~OclCnRunner()
 {
     delete m_cn0;
-    delete m_cn1;
     delete m_cn2;
 
     OclLib::release(m_scratchpads);
@@ -131,12 +130,11 @@ void xmrig::OclCnRunner::set(const Job &job, uint8_t *blob)
 
     m_cn0->setArg(1, sizeof(int), &inlen);
 
-    if (m_algorithm == Algorithm::CN_R && m_height != job.height()) {
-        delete m_cn1;
-
+    if (m_algorithm == Algorithm::CN_R && (!m_cn1 || m_height != job.height())) {
         m_height     = job.height();
         auto program = OclCnR::get(*this, m_height);
-        m_cn1        = new Cn1Kernel(program, m_height);
+
+        m_cn1.reset(new Cn1Kernel(program, m_height));
         m_cn1->setArgs(m_input, m_scratchpads, m_states, m_intensity);
 
         if (m_cnr != program) {
@@ -162,7 +160,7 @@ void xmrig::OclCnRunner::build()
     m_cn2->setArgs(m_scratchpads, m_states, m_branches, m_intensity);
 
     if (m_algorithm != Algorithm::CN_R) {
-        m_cn1 = new Cn1Kernel(m_program);
+        m_cn1.reset(new Cn1Kernel(m_program));
         m_cn1->setArgs(m_input, m_scratchpads, m_states, m_intensity);
     }
 

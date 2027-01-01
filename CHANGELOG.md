@@ -1,4 +1,5 @@
 # v6.xx.x
+- [#2397](https://github.com/xmrig/xmrig/issues/2397) OpenCL: fixed crash on `cn/r` jobs without block height.
 - [#3500](https://github.com/xmrig/xmrig/issues/3500), [#3700](https://github.com/xmrig/xmrig/issues/3700) DNS: fixed host names that the static Linux build could not resolve if the name server answers IPv6 requests with an error.
 - [#3692](https://github.com/xmrig/xmrig/issues/3692), [#3871](https://github.com/xmrig/xmrig/pull/3871) Online benchmark: switched to `benchmark.xmrig.com`, no longer runs forever if the server does not reply, fixed progress above 100% and too low final hashrate.
 - [#3851](https://github.com/xmrig/xmrig/issues/3851), [#3870](https://github.com/xmrig/xmrig/pull/3870) macOS: fixed hang at startup on Apple M6, the dependencies build scripts now use hwloc 2.16.0.
