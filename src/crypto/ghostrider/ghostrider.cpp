@@ -314,7 +314,6 @@ void benchmark()
 
         constexpr uint32_t N = 1U << 21;
 
-        VirtualMemory::init(0, N);
         VirtualMemory* memory = new VirtualMemory(N * 8, true, false, false);
 
         // 2 MB cache per core by default
