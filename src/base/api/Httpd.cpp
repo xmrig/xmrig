@@ -194,5 +194,9 @@ int xmrig::Httpd::auth(const HttpData &req) const
         return 403 /* FORBIDDEN */;
     }
 
-    return strncmp(config.token().data(), token.c_str() + 7, config.token().size()) == 0 ? 200 : 403 /* FORBIDDEN */;
+    volatile unsigned char difference = 0;
+    for (size_t i = 0; i < config.token().size(); ++i) {
+        difference = static_cast<unsigned char>(difference | (config.token().data()[i] ^ token[7 + i]));
+    }
+    return difference == 0 ? 200 : 403 /* FORBIDDEN */;
 }

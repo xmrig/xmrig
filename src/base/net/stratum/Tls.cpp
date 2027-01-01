@@ -30,12 +30,13 @@
 
 #include <cassert>
 #include <openssl/ssl.h>
+#include <openssl/x509v3.h>
 
 
 xmrig::Client::Tls::Tls(Client *client) :
     m_client(client)
 {
-    m_ctx = SSL_CTX_new(SSLv23_method());
+    m_ctx = SSL_CTX_new(TLS_client_method());
     assert(m_ctx != nullptr);
 
     if (!m_ctx) {
@@ -44,7 +45,8 @@ xmrig::Client::Tls::Tls(Client *client) :
 
     m_write = BIO_new(BIO_s_mem());
     m_read  = BIO_new(BIO_s_mem());
-    SSL_CTX_set_options(m_ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
+    SSL_CTX_set_min_proto_version(m_ctx, TLS1_2_VERSION);
+    SSL_CTX_set_default_verify_paths(m_ctx);
 }
 
 
@@ -56,12 +58,17 @@ xmrig::Client::Tls::~Tls()
 
     if (m_ssl) {
         SSL_free(m_ssl);
+    } else {
+        BIO_free(m_read);
+        BIO_free(m_write);
     }
 }
 
 
 bool xmrig::Client::Tls::handshake(const char* servername)
 {
+    const char *identity = m_client->m_pool.host().data();
+    if (!m_ctx || !m_read || !m_write || !identity || !*identity) return false;
     m_ssl = SSL_new(m_ctx);
     assert(m_ssl != nullptr);
 
@@ -69,14 +76,25 @@ bool xmrig::Client::Tls::handshake(const char* servername)
         return false;
     }
 
-    if (servername) {
-        SSL_set_tlsext_host_name(m_ssl, servername);
-    }
-
-    SSL_set_connect_state(m_ssl);
     SSL_set_bio(m_ssl, m_read, m_write);
-    SSL_do_handshake(m_ssl);
-
+    if (!m_client->m_pool.fingerprint()) {
+        SSL_set_verify(m_ssl, SSL_VERIFY_PEER, nullptr);
+        ASN1_OCTET_STRING *ip = a2i_IPADDRESS(identity);
+        if (ip) {
+            ASN1_OCTET_STRING_free(ip);
+            if (X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(m_ssl), identity) != 1) return false;
+        } else {
+            if (SSL_set1_host(m_ssl, identity) != 1) return false;
+        }
+    }
+    // SNI is optional; certificate identity verification always uses the pool host.
+    if (servername && SSL_set_tlsext_host_name(m_ssl, servername) != 1) return false;
+    SSL_set_connect_state(m_ssl);
+    const int rc = SSL_do_handshake(m_ssl);
+    if (rc <= 0) {
+        const int error = SSL_get_error(m_ssl, rc);
+        if (error != SSL_ERROR_WANT_READ && error != SSL_ERROR_WANT_WRITE) return false;
+    }
     return send();
 }
 
@@ -108,7 +126,8 @@ void xmrig::Client::Tls::read(const char *data, size_t size)
     if (!SSL_is_init_finished(m_ssl)) {
         const int rc = SSL_connect(m_ssl);
 
-        if (rc < 0 && SSL_get_error(m_ssl, rc) == SSL_ERROR_WANT_READ) {
+        const int error = rc <= 0 ? SSL_get_error(m_ssl, rc) : SSL_ERROR_NONE;
+        if (error == SSL_ERROR_WANT_READ || error == SSL_ERROR_WANT_WRITE) {
             send();
         } else if (rc == 1) {
             X509 *cert = SSL_get_peer_certificate(m_ssl);
@@ -122,9 +141,11 @@ void xmrig::Client::Tls::read(const char *data, size_t size)
             X509_free(cert);
             m_ready = true;
             m_client->login();
-      }
+        } else {
+            m_client->close();
+        }
 
-      return;
+        return;
     }
 
     static char buf[16384]{};
@@ -176,12 +197,16 @@ bool xmrig::Client::Tls::verifyFingerprint(X509 *cert)
     unsigned char md[EVP_MAX_MD_SIZE];
     unsigned int dlen = 0;
 
-    if (X509_digest(cert, digest, md, &dlen) != 1) {
+    if (X509_digest(cert, digest, md, &dlen) != 1 || dlen != 32) {
         return false;
     }
 
     Cvt::toHex(m_fingerprint, sizeof(m_fingerprint), md, 32);
     const char *fingerprint = m_client->m_pool.fingerprint();
 
-    return fingerprint == nullptr || strncasecmp(m_fingerprint, fingerprint, 64) == 0;
+    if (!fingerprint) return SSL_get_verify_result(m_ssl) == X509_V_OK;
+    if (strlen(fingerprint) != 64) return false;
+    unsigned char expected[32];
+    if (!Cvt::fromHex(expected, sizeof(expected), fingerprint, 64)) return false;
+    return CRYPTO_memcmp(md, expected, sizeof(expected)) == 0;
 }

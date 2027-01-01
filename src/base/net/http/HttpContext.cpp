@@ -194,6 +194,8 @@ void xmrig::HttpContext::closeAll()
 int xmrig::HttpContext::onHeaderField(llhttp_t *parser, const char *at, size_t length)
 {
     auto ctx = static_cast<HttpContext*>(parser->data);
+    if (length > 16384 - ctx->m_headerBytes) return -1;
+    ctx->m_headerBytes += length;
 
     if (ctx->m_wasHeaderValue) {
         if (!ctx->m_lastHeaderField.empty()) {
@@ -213,6 +215,8 @@ int xmrig::HttpContext::onHeaderField(llhttp_t *parser, const char *at, size_t l
 int xmrig::HttpContext::onHeaderValue(llhttp_t *parser, const char *at, size_t length)
 {
     auto ctx = static_cast<HttpContext*>(parser->data);
+    if (length > 16384 - ctx->m_headerBytes) return -1;
+    ctx->m_headerBytes += length;
 
     if (!ctx->m_wasHeaderValue) {
         ctx->m_lastHeaderValue = std::string(at, length);
@@ -234,7 +238,9 @@ void xmrig::HttpContext::attach(llhttp_settings_t *settings)
 
     settings->on_url = [](llhttp_t *parser, const char *at, size_t length) -> int
     {
-        static_cast<HttpContext*>(parser->data)->url = std::string(at, length);
+        auto ctx = static_cast<HttpContext*>(parser->data);
+        if (length > 4096 - ctx->url.size()) return -1;
+        ctx->url.append(at, length);
         return 0;
     };
 
@@ -258,7 +264,11 @@ void xmrig::HttpContext::attach(llhttp_settings_t *settings)
 
     settings->on_body = [](llhttp_t *parser, const char *at, size_t len) -> int
     {
-        static_cast<HttpContext*>(parser->data)->body.append(at, len);
+        auto ctx = static_cast<HttpContext*>(parser->data);
+        // Requests are bounded before authentication. HTTP client responses
+        // may contain larger legitimate daemon block templates.
+        if (parser->type == HTTP_REQUEST && len > 262144 - ctx->body.size()) return -1;
+        ctx->body.append(at, len);
 
         return 0;
     };

@@ -50,9 +50,8 @@ void xmrig::HttpApiResponse::end()
 {
     using namespace rapidjson;
 
-    setHeader("Access-Control-Allow-Origin", "*");
-    setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE");
-    setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+    setHeader("Cache-Control", "no-store");
+    setHeader("X-Content-Type-Options", "nosniff");
 
     if (statusCode() >= 400) {
         if (!m_doc.HasMember(kStatus)) {

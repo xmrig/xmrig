@@ -118,11 +118,16 @@ bool xmrig::Job::setTarget(const char *target)
         const auto raw = Cvt::fromHex(target, size);
 
         switch (raw.size()) {
-        case 4:
-            return 0xFFFFFFFFFFFFFFFFULL / (0xFFFFFFFFULL / uint64_t(*reinterpret_cast<const uint32_t *>(raw.data())));
-
-        case 8:
-            return *reinterpret_cast<const uint64_t *>(raw.data());
+        case 4: {
+            uint32_t value = 0;
+            std::memcpy(&value, raw.data(), sizeof(value));
+            return value == 0 ? 0 : 0xFFFFFFFFFFFFFFFFULL / (0xFFFFFFFFULL / value);
+        }
+        case 8: {
+            uint64_t value = 0;
+            std::memcpy(&value, raw.data(), sizeof(value));
+            return value;
+        }
 
         default:
             break;
