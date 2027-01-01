@@ -145,6 +145,8 @@ struct RandomX_ConfigurationBase
 	uint32_t ScratchpadL3Mask64_Calculated;
 
 #	if (XMRIG_ARM == 8) || defined(XMRIG_RISCV)
+	void Apply_Log2();
+
 	uint32_t Log2_ScratchpadL1;
 	uint32_t Log2_ScratchpadL2;
 	uint32_t Log2_ScratchpadL3;
