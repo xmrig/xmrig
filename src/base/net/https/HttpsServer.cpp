@@ -50,7 +50,9 @@ bool xmrig::HttpsServer::setTls(const TlsConfig &config)
 void xmrig::HttpsServer::onConnection(uv_stream_t *stream, uint16_t)
 {
     auto ctx = new HttpsContext(m_tls, m_listener);
-    uv_accept(stream, ctx->stream());
+    if (!ctx->accept(stream)) {
+        return;
+    }
 
     uv_read_start(ctx->stream(), NetBuffer::onAlloc, onRead); // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
 }

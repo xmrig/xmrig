@@ -43,7 +43,9 @@ xmrig::HttpServer::~HttpServer()
 void xmrig::HttpServer::onConnection(uv_stream_t *stream, uint16_t)
 {
     auto ctx = new HttpContext(HTTP_REQUEST, m_listener);
-    uv_accept(stream, ctx->stream());
+    if (!ctx->accept(stream)) {
+        return;
+    }
 
     uv_read_start(ctx->stream(), NetBuffer::onAlloc,
         [](uv_stream_t *tcp, ssize_t nread, const uv_buf_t *buf)

@@ -48,6 +48,10 @@ class HttpContext : public HttpData
 public:
     XMRIG_DISABLE_COPY_MOVE_DEFAULT(HttpContext)
 
+    constexpr static size_t kMaxConnections = 64;
+    constexpr static size_t kMaxHeaders     = 100;
+    constexpr static size_t kMaxRequestSize = 1024 * 1024;
+
     HttpContext(int parser_type, const std::weak_ptr<IHttpListener> &listener);
     ~HttpContext() override;
 
@@ -61,6 +65,7 @@ public:
 
     void write(std::string &&data, bool close) override;
 
+    bool accept(uv_stream_t *server);
     bool isRequest() const override;
     bool parse(const char *data, size_t size);
     std::string ip() const override;
@@ -86,6 +91,7 @@ private:
     bool m_wasHeaderValue           = false;
     const uint64_t m_timestamp;
     llhttp_t *m_parser;
+    size_t m_size                   = 0;
     std::string m_lastHeaderField;
     std::string m_lastHeaderValue;
     std::weak_ptr<IHttpListener> m_listener;

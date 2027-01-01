@@ -112,6 +112,25 @@ void xmrig::HttpContext::write(std::string &&data, bool close)
 }
 
 
+bool xmrig::HttpContext::accept(uv_stream_t *server)
+{
+    if (uv_accept(server, stream()) < 0) {
+        close();
+
+        return false;
+    }
+
+    const auto filter  = [](const std::pair<const uint64_t, HttpContext *> &kv) { return kv.second->isRequest(); };
+    const size_t count = std::count_if(storage.begin(), storage.end(), filter);
+
+    if (count > kMaxConnections) {
+        std::find_if(storage.begin(), storage.end(), filter)->second->close(); // the oldest one
+    }
+
+    return true;
+}
+
+
 bool xmrig::HttpContext::isRequest() const
 {
     return m_parser->type == HTTP_REQUEST;
@@ -122,6 +141,11 @@ bool xmrig::HttpContext::parse(const char *data, size_t size)
 {
     if (size == 0) {
         return true;
+    }
+
+    m_size += size;
+    if (isRequest() && m_size > kMaxRequestSize) {
+        return false;
     }
 
     return llhttp_execute(m_parser, data, size) == HPE_OK;
@@ -292,7 +316,10 @@ void xmrig::HttpContext::attach(llhttp_settings_t *settings)
 void xmrig::HttpContext::setHeader()
 {
     std::transform(m_lastHeaderField.begin(), m_lastHeaderField.end(), m_lastHeaderField.begin(), ::tolower);
-    headers.insert({ m_lastHeaderField, m_lastHeaderValue });
+
+    if (headers.size() < kMaxHeaders) {
+        headers.insert({ m_lastHeaderField, m_lastHeaderValue });
+    }
 
     m_lastHeaderField.clear();
     m_lastHeaderValue.clear();
