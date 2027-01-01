@@ -7,7 +7,7 @@
  */
 
 #include "base/tools/String.h"
-#include "3rdparty/fmt/core.h"
+#include "3rdparty/fmt/format.h"
 
 #ifdef XMRIG_ALGO_RANDOMX
 #   include "crypto/randomx/jit_compiler_rv64_vector_static.h"
