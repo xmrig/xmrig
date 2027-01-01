@@ -827,7 +827,7 @@ void xmrig::Client::parseNotification(const char *method, const rapidjson::Value
         if (parseJob(params, &code)) {
             m_listener->onJobReceived(this, m_job, params);
         }
-        else {
+        else if (code > 0) {
             close();
         }
 
