@@ -232,12 +232,12 @@ void xmrig::SelfSelectClient::submitBlockTemplate(rapidjson::Value &result)
     Value params(kObjectType);
     params.AddMember(StringRef(kId),            m_job.clientId().toJSON(), allocator);
     params.AddMember(StringRef(kJobId),         m_job.id().toJSON(), allocator);
-    params.AddMember(StringRef(kBlob),          result[kBlocktemplateBlob], allocator);
+    params.AddMember(StringRef(kBlob),          m_blocktemplate.toJSON(), allocator);
     params.AddMember(StringRef(kHeight),        m_job.height(), allocator);
-    params.AddMember(StringRef(kDifficulty),    result[kDifficulty], allocator);
-    params.AddMember(StringRef(kPrevHash),      result[kPrevHash], allocator);
-    params.AddMember(StringRef(kSeedHash),      result[kSeedHash], allocator);
-    params.AddMember(StringRef(kNextSeedHash),  result[kNextSeedHash], allocator);
+    params.AddMember(StringRef(kDifficulty),    m_blockDiff, allocator);
+    params.AddMember(StringRef(kPrevHash),      String(Json::getString(result, kPrevHash)).toJSON(doc), allocator);
+    params.AddMember(StringRef(kSeedHash),      String(Json::getString(result, kSeedHash)).toJSON(doc), allocator);
+    params.AddMember(StringRef(kNextSeedHash),  String(Json::getString(result, kNextSeedHash)).toJSON(doc), allocator);
 
     JsonRequest::create(doc, sequence(), "block_template", params);
 

@@ -160,6 +160,7 @@ if (XMRIG_RISCV)
     message(STATUS "Using -march=${RVARCH}")
 endif()
 
+add_definitions(-DRAPIDJSON_PARSE_DEFAULT_FLAGS=4) # rapidjson::kParseIterativeFlag
 add_definitions(-DRAPIDJSON_WRITE_DEFAULT_FLAGS=6) # rapidjson::kWriteNanAndInfFlag | rapidjson::kWriteNanAndInfNullFlag
 
 if (ARM_V8)
