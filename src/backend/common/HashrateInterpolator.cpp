@@ -1,6 +1,6 @@
 /* XMRig
- * Copyright 2018-2020 SChernykh   <https://github.com/SChernykh>
- * Copyright 2016-2020 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -36,7 +36,7 @@ uint64_t xmrig::HashrateInterpolator::interpolate(uint64_t timeStamp) const
         const auto& a = m_data[i];
         const auto& b = m_data[i + 1];
 
-        if (a.second <= timeStamp && timeStamp <= b.second) {
+        if (a.second < b.second && a.second <= timeStamp && timeStamp <= b.second) {
             return a.first + static_cast<int64_t>(b.first - a.first) * (timeStamp - a.second) / (b.second - a.second);
         }
     }
