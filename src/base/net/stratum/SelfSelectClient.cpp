@@ -1,8 +1,8 @@
 /* XMRig
  * Copyright (c) 2019       jtgrassie       <https://github.com/jtgrassie>
  * Copyright (c) 2021       Hansie Odendaal <https://github.com/hansieodendaal>
- * Copyright (c) 2018-2021  SChernykh       <https://github.com/SChernykh>
- * Copyright (c) 2016-2021  XMRig           <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026  SChernykh       <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026  XMRig           <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -151,7 +151,12 @@ bool xmrig::SelfSelectClient::parseResponse(int64_t id, rapidjson::Value &result
     }
 
     m_job.setHeight(Json::getUint64(result, kHeight));
-    m_job.setSeedHash(Json::getString(result, kSeedHash));
+
+    if (m_job.algorithm().family() == Algorithm::RANDOM_X && !m_job.setSeedHash(Json::getString(result, kSeedHash))) {
+        LOG_ERR("[%s] invalid field " RED_BOLD("\"%s\""), pool().daemon().url().data(), kSeedHash);
+
+        return false;
+    }
 
     submitBlockTemplate(result);
 
@@ -261,7 +266,7 @@ void xmrig::SelfSelectClient::submitBlockTemplate(rapidjson::Value &result)
 
 void xmrig::SelfSelectClient::submitOriginDaemon(const JobResult& result)
 {
-    if (result.diff == 0 || m_blockDiff == 0) {
+    if (result.diff == 0 || m_blockDiff == 0 || m_blocktemplate.size() < (m_job.nonceOffset() + m_job.nonceSize()) * 2) {
         return;
     }
 
@@ -274,7 +279,12 @@ void xmrig::SelfSelectClient::submitOriginDaemon(const JobResult& result)
     }
 
     char *data = m_blocktemplate.data();
-    Cvt::toHex(data + 78, 8, reinterpret_cast<const uint8_t*>(&result.nonce), 4);
+
+#   ifdef XMRIG_PROXY_PROJECT
+    memcpy(data + m_job.nonceOffset() * 2, result.nonce, 8);
+#   else
+    Cvt::toHex(data + m_job.nonceOffset() * 2, 8, reinterpret_cast<const uint8_t*>(&result.nonce), 4);
+#   endif
 
     using namespace rapidjson;
     Document doc(kObjectType);
@@ -306,6 +316,10 @@ void xmrig::SelfSelectClient::onHttpData(const HttpData &data)
             LOG_ERR("[%s] JSON decode failed: \"%s\"",  pool().daemon().url().data(), rapidjson::GetParseError_En(doc.GetParseError()));
         }
 
+        return retry();
+    }
+
+    if (!doc.IsObject()) {
         return retry();
     }
 
