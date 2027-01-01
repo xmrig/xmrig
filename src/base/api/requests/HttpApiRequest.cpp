@@ -155,13 +155,14 @@ void xmrig::HttpApiRequest::done(int status)
         m_res.setStatus(200);
 
         if (status != 200) {
-            setRpcError(status == 404 /* NOT_FOUND */ ? RPC_METHOD_NOT_FOUND : status);
+            return setRpcError(status == 404 /* NOT_FOUND */ ? RPC_METHOD_NOT_FOUND : status);
         }
-        else if (!reply().HasMember(kResult)) {
+
+        if (!reply().HasMember(kResult)) {
             Value result(kObjectType);
             result.AddMember("status", "OK", allocator);
 
-            setRpcResult(result);
+            return setRpcResult(result);
         }
     }
     else {
