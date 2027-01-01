@@ -1,7 +1,7 @@
 /* XMRig
  * Copyright (c) 2020      cohcho      <https://github.com/cohcho>
- * Copyright (c) 2018-2020 SChernykh   <https://github.com/SChernykh>
- * Copyright (c) 2016-2020 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
+ * Copyright (c) 2018-2026 SChernykh   <https://github.com/SChernykh>
+ * Copyright (c) 2016-2026 XMRig       <https://github.com/xmrig>, <support@xmrig.com>
  *
  *   This program is free software: you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -35,7 +35,7 @@ xmrig::LineReader::~LineReader()
 
 void xmrig::LineReader::parse(char *data, size_t size)
 {
-    assert(m_listener != nullptr && size > 0);
+    assert(m_listener != nullptr);
     if (!m_listener || size == 0) {
         return;
     }
@@ -57,7 +57,8 @@ void xmrig::LineReader::reset()
 void xmrig::LineReader::add(const char *data, size_t size)
 {
     if (size + m_pos > XMRIG_NET_BUFFER_CHUNK_SIZE) {
-        // it breaks correctness silently for long lines
+        m_pos = XMRIG_NET_BUFFER_CHUNK_SIZE + 1; // the line is too long, getline() drops it
+
         return;
     }
 
@@ -85,7 +86,11 @@ void xmrig::LineReader::getline(char *data, size_t size)
         const auto len = static_cast<size_t>(end - start);
         if (m_pos) {
             add(start, len);
-            m_listener->onLine(m_buf, m_pos - 1);
+
+            if (m_pos <= XMRIG_NET_BUFFER_CHUNK_SIZE) {
+                m_listener->onLine(m_buf, m_pos - 1);
+            }
+
             m_pos = 0;
         }
         else if (len > 1) {
