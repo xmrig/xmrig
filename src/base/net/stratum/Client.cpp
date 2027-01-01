@@ -752,7 +752,8 @@ void xmrig::Client::parse(char *line, size_t len)
         s << arr[0].GetString() << ":" << arr[1].GetString();
         LOG_WARN("%s " YELLOW("client.reconnect to %s"), tag(), s.str().c_str());
         setPoolUrl(s.str().c_str());
-        return reconnect();
+        close();
+        return;
     }
 
     if (id.IsInt64()) {
