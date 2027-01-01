@@ -92,6 +92,17 @@ bool xmrig::Job::setBlob(const char *blob)
 }
 
 
+bool xmrig::Job::setHeight(uint64_t height)
+{
+    // The tables end after 2048 epochs of 7500 blocks, and GPUs also prepare the next period
+    static constexpr uint64_t kMaxKawPowHeight = 2047 * 7500;
+
+    m_height = height;
+
+    return m_algorithm.family() != Algorithm::KAWPOW || m_height < kMaxKawPowHeight;
+}
+
+
 bool xmrig::Job::setSeedHash(const char *hash)
 {
     if (!hash || (strlen(hash) != kMaxSeedSize * 2)) {

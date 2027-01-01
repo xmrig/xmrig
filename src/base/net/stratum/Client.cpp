@@ -422,7 +422,10 @@ bool xmrig::Client::parseJob(const rapidjson::Value &params, int *code)
         return false;
     }
 
-    job.setHeight(Json::getUint64(params, "height"));
+    if (!job.setHeight(Json::getUint64(params, "height"))) {
+        *code = 8;
+        return false;
+    }
 
     if (!verifyAlgorithm(job.algorithm(), algo)) {
         *code = 6;

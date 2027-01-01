@@ -42,6 +42,7 @@
 - TLS: fixed memory leaks on failed and replaced connections.
 - HTTP API: fixed, errors were ignored if the `host` address or the port could not be used.
 - HTTP API: added limits of 1 MB per request and 64 connections.
+- KawPow: fixed crash on jobs with an invalid block height.
 
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.

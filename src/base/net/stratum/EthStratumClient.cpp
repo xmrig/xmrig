@@ -405,7 +405,10 @@ void xmrig::EthStratumClient::parseNotification(const char *method, const rapidj
             const uint64_t target = strtoull(target_str.c_str(), nullptr, 16);
             job.setDiff(Job::toDiff(target));
 
-            job.setHeight(arr[5].GetUint64());
+            if (!job.setHeight(arr[5].GetUint64())) {
+                LOG_ERR("%s " RED("invalid mining.notify notification: invalid height"), tag());
+                return;
+            }
         }
 
         bool ok = true;
