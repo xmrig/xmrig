@@ -20,6 +20,10 @@
 #include "base/tools/String.h"
 #include "3rdparty/fmt/core.h"
 
+#ifdef XMRIG_ALGO_RANDOMX
+#   include "crypto/randomx/jit_compiler_rv64_vector_static.h"
+#endif
+
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -112,6 +116,14 @@ static bool read_riscv_cpuinfo(riscv_cpu_desc *desc)
     }
 
     fclose(fp);
+
+#   ifdef XMRIG_ALGO_RANDOMX
+    // RISC-V vector code requires 256 bit vectors (32 bytes)
+    if (!desc->has_vector || (randomx_riscv64_vector_size_bytes() < 32)) {
+        desc->has_vector = false;
+        desc->has_aes = false;
+    }
+#   endif
 
     return desc->isReady();
 }
