@@ -45,6 +45,13 @@
 #endif
 
 
+#ifdef XMRIG_ARM64_RX_PAIR
+#   include <pthread/qos.h>
+#   include "base/io/log/Log.h"
+#   include "base/io/log/Tags.h"
+#endif
+
+
 #ifdef XMRIG_FEATURE_BENCHMARK
 #   include "backend/common/benchmark/BenchState.h"
 #endif
@@ -76,6 +83,15 @@ xmrig::CpuWorker<N>::CpuWorker(size_t id, const CpuLaunchData &data) :
     m_threads(data.threads),
     m_ctx()
 {
+#   ifdef XMRIG_ARM64_RX_PAIR
+    m_rxJob = data.rxJob;
+
+    // Favor two-way workers on performance cores in mixed rx/0 profiles.
+    if (N == 1 && m_rxJob && qos_class_self() > QOS_CLASS_UTILITY) {
+        pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+    }
+#   endif
+
 #   ifdef XMRIG_ALGO_CN_HEAVY
     // cn-heavy optimization for Zen3 CPUs
     const auto arch = Cpu::info()->arch();
@@ -110,6 +126,9 @@ xmrig::CpuWorker<N>::~CpuWorker()
 {
 #   ifdef XMRIG_ALGO_RANDOMX
     RxVm::destroy(m_vm);
+#       ifdef XMRIG_ARM64_RX_PAIR
+    RxVm::destroy(m_vm2);
+#       endif
 #   endif
 
     CnCtx::release(m_ctx, N);
@@ -143,6 +162,26 @@ void xmrig::CpuWorker<N>::allocateRandomX_VM()
         dataset = Rx::dataset(m_job.currentJob(), node());
     }
 
+#   ifdef XMRIG_ARM64_RX_PAIR
+    if (N == 2 && m_rxJob) {
+        if (m_vm2 && dataset->get()) {
+            randomx_vm_set_dataset(m_vm, dataset->get());
+            randomx_vm_set_dataset(m_vm2, dataset->get());
+            return;
+        }
+
+        RxVm::destroy(m_vm);
+        RxVm::destroy(m_vm2);
+        m_vm = RxVm::create(dataset, m_memory->scratchpad(), false, m_assembly, node());
+        m_vm2 = RxVm::create(dataset, m_memory->scratchpad() + m_algorithm.l3(), false, m_assembly, node());
+        if (!randomx_prepare_pair(m_vm, m_vm2)) {
+            RxVm::destroy(m_vm2);
+            m_vm2 = nullptr;
+        }
+        return;
+    }
+#   endif
+
     if (!m_vm) {
         // Try to allocate scratchpad from dataset's 1 GB huge pages, if normal huge pages are not available
         uint8_t* scratchpad = m_memory->isHugePages() ? m_memory->scratchpad() : dataset->tryAllocateScrathpad();
@@ -162,6 +201,11 @@ bool xmrig::CpuWorker<N>::selfTest()
 {
 #   ifdef XMRIG_ALGO_RANDOMX
     if (m_algorithm.family() == Algorithm::RANDOM_X) {
+#       ifdef XMRIG_ARM64_RX_PAIR
+        if (N == 2 && m_rxJob) {
+            return m_memory->scratchpad() && m_memory->size() >= 2 * m_algorithm.l3();
+        }
+#       endif
         return N == 1;
     }
 #   endif
@@ -249,10 +293,28 @@ void xmrig::CpuWorker<N>::start()
             continue;
         }
 
+#       ifdef XMRIG_ARM64_RX_PAIR
+        if (m_rxJob && !m_rxJob->addWorker(sequence)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            continue;
+        }
+#       endif
+
         consumeJob(sequence);
+        if (Nonce::isOutdated(Nonce::CPU, sequence)) {
+            continue;
+        }
 
 #       ifdef XMRIG_ALGO_RANDOMX
         bool first = true;
+#       ifdef XMRIG_ARM64_RX_PAIR
+        if (m_rxJob && !m_vm) {
+            LOG_ERR("%s " RED_BOLD("failed to create RandomX VM"), Tags::cpu());
+            m_rxJob->finishWorker(sequence);
+            return;
+        }
+        alignas(64) uint64_t pairHash[2][8];
+#       endif
         alignas(64) uint64_t tempHash[8] = {};
 
         size_t prev_job_size = 0;
@@ -290,6 +352,16 @@ void xmrig::CpuWorker<N>::start()
 
 #           ifdef XMRIG_ALGO_RANDOMX
             uint8_t* miner_signature_ptr = m_job.blob() + m_job.nonceOffset() + m_job.nonceSize();
+#           ifdef XMRIG_ARM64_RX_PAIR
+            if (m_rxJob && !m_job.isReserved()) {
+                break;
+            }
+
+            if (m_rxJob) {
+                runRxBatch(first, pairHash);
+            }
+            else
+#           endif
             if (job.algorithm().family() == Algorithm::RANDOM_X) {
                 if (first) {
                     first = false;
@@ -349,6 +421,7 @@ void xmrig::CpuWorker<N>::start()
             }
 
             if (valid) {
+                size_t completed = N;
                 for (size_t i = 0; i < N; ++i) {
                     const uint64_t value = *reinterpret_cast<uint64_t*>(m_hash + (i * 32) + 24);
 
@@ -356,6 +429,9 @@ void xmrig::CpuWorker<N>::start()
                     if (m_benchSize) {
                         if (current_job_nonces[i] < m_benchSize) {
                             BenchState::add(value);
+                        }
+                        else {
+                            --completed;
                         }
                     }
                     else
@@ -376,15 +452,59 @@ void xmrig::CpuWorker<N>::start()
                         JobResults::submit(job, current_job_nonces[i], m_hash + (i * 32), extra_data);
                     }
                 }
-                m_count += N;
+                m_count += completed;
             }
 
             if (m_yield) {
                 std::this_thread::yield();
             }
         }
+
+#       ifdef XMRIG_ARM64_RX_PAIR
+        if (m_rxJob && m_rxJob->finishWorker(sequence)) {
+            JobResults::done(m_job.currentJob());
+        }
+#       endif
     }
 }
+
+
+#ifdef XMRIG_ARM64_RX_PAIR
+template<size_t N>
+void xmrig::CpuWorker<N>::runRxBatch(bool &first, uint64_t (&state)[2][8])
+{
+    const size_t size = m_job.currentJob().size();
+    uint8_t *blob = m_job.blob();
+
+    if (N == 2 && !m_vm2) {
+        randomx_calculate_hash(m_vm, blob, size, m_hash);
+        randomx_calculate_hash(m_vm, blob + size, size, m_hash + RANDOMX_HASH_SIZE);
+    }
+    else if (first) {
+        first = false;
+        randomx_calculate_hash_first(m_vm, state[0], blob, size);
+        if (N == 2) {
+            randomx_calculate_hash_first(m_vm2, state[1], blob + size, size);
+        }
+    }
+
+#   ifdef XMRIG_FEATURE_BENCHMARK
+    const uint32_t rounds = m_benchSize ? 1U : kReserveCount / N;
+#   else
+    constexpr uint32_t rounds = kReserveCount / N;
+#   endif
+
+    // A failed reservation invalidates the next batch. Finish the current inputs first.
+    m_job.nextRound(rounds, N);
+
+    if (N == 1) {
+        randomx_calculate_hash_next(m_vm, state[0], blob, size, m_hash);
+    }
+    else if (m_vm2) {
+        randomx_calculate_hash_next_pair(m_vm, m_vm2, state, blob, size, m_hash);
+    }
+}
+#endif
 
 
 template<size_t N>
@@ -529,7 +649,12 @@ void xmrig::CpuWorker<N>::consumeJob(uint64_t sequence)
 
 #   ifdef XMRIG_FEATURE_BENCHMARK
     m_benchSize          = job.benchSize();
-    const uint32_t count = m_benchSize ? 1U : kReserveCount;
+    uint32_t count       = m_benchSize ? 1U : kReserveCount;
+#       ifdef XMRIG_ARM64_RX_PAIR
+    if (m_rxJob && m_benchSize) {
+        count = N;
+    }
+#       endif
 #   else
     constexpr uint32_t count = kReserveCount;
 #   endif

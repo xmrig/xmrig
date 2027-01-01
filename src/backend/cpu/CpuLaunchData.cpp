@@ -32,6 +32,42 @@
 #include <algorithm>
 
 
+#ifdef XMRIG_ARM64_RX_PAIR
+bool xmrig::RxJobProgress::addWorker(uint64_t sequence)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    if (Nonce::isOutdated(Nonce::CPU, sequence)) {
+        return false;
+    }
+
+    if (m_sequence != sequence) {
+        m_sequence = sequence;
+        m_workers = 0;
+    }
+    else if (!m_workers) {
+        return false;
+    }
+
+    ++m_workers;
+    return true;
+}
+
+
+bool xmrig::RxJobProgress::finishWorker(uint64_t sequence)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+
+    if (m_sequence != sequence || !m_workers) {
+        return false;
+    }
+
+    --m_workers;
+    return m_workers == 0 && !Nonce::isOutdated(Nonce::CPU, sequence);
+}
+#endif
+
+
 xmrig::CpuLaunchData::CpuLaunchData(const Miner *miner, const Algorithm &algorithm, const CpuConfig &config, const CpuThread &thread, size_t threads, const Affinities &affinities) :
     algorithm(algorithm),
     assembly(config.assembly()),
@@ -56,6 +92,9 @@ bool xmrig::CpuLaunchData::isEqual(const CpuLaunchData &other) const
             && hwAES            == other.hwAES
             && yield            == other.yield
             && intensity        == other.intensity
+#           ifdef XMRIG_ARM64_RX_PAIR
+            && bool(rxJob)      == bool(other.rxJob)
+#           endif
             && priority         == other.priority
             && affinity         == other.affinity
             );

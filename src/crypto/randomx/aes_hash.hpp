@@ -29,6 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 typedef void (hashAndFillAes1Rx4_impl)(void *scratchpad, size_t scratchpadSize, void *hash, void* fill_state);
 
@@ -52,3 +53,7 @@ void fillAes4Rx4(void *state, size_t outputSize, void *buffer);
 
 template<int softAes, int unroll>
 void hashAndFillAes1Rx4(void *scratchpad, size_t scratchpadSize, void *hash, void* fill_state);
+
+#ifdef XMRIG_ARM64_RX_PAIR
+void hashAndFillAes1Rx4Pair(void* scratchpad0, void* scratchpad1, size_t scratchpadSize, void* hash0, void* hash1, uint64_t (&fillState)[2][8]);
+#endif

@@ -31,6 +31,10 @@
 #define DECL(x) x
 #endif
 
+#ifdef XMRIG_ARM64_RX_PAIR
+#include "jit_compiler_a64_static.hpp"
+#endif
+
 	.arch armv8-a+crypto
 #if defined(__ELF__)
 	.section .rodata
@@ -78,14 +82,14 @@
 # x0  -> pointer to reg buffer and then literal for IMUL_RCP
 # x1  -> pointer to mem buffer and then to dataset
 # x2  -> pointer to scratchpad
-# x3  -> loop counter
+# x3  -> loop counter or current PairState
 # x4  -> "r0"
 # x5  -> "r1"
 # x6  -> "r2"
 # x7  -> "r3"
 # x8  -> fpcr (reversed bits)
 # x9  -> mx, ma
-# x10 -> spMix1
+# x10 -> spMix1, then the second IMUL_RCP literal in paired mode
 # x11 -> literal for IMUL_RCP
 # x12 -> "r4"
 # x13 -> "r5"
@@ -104,7 +108,7 @@
 # x26 -> literal for IMUL_RCP
 # x27 -> literal for IMUL_RCP
 # x28 -> literal for IMUL_RCP
-# x29 -> literal for IMUL_RCP
+# x29 -> literal for IMUL_RCP or frame pointer in paired mode
 # x30 -> literal for IMUL_RCP
 
 # v0-v15 -> store 32-bit literals
@@ -217,6 +221,9 @@ DECL(randomx_program_aarch64_main_loop):
 	add	x16, x16, x2
 	add	x17, x17, x2
 
+#ifdef XMRIG_ARM64_RX_PAIR
+L_pair_loads:
+#endif
 	# xor integer registers with scratchpad data (spAddr0)
 	ldp	x20, x19, [x16]
 	eor	x4, x4, x20
@@ -750,6 +757,112 @@ randomx_soft_aesdec:
 
 DECL(randomx_program_aarch64_aes_lut_pointers):
 	.fill 2, 8, 0
+
+#ifdef XMRIG_ARM64_RX_PAIR
+	.global DECL(randomx_program_aarch64_pair)
+	.global DECL(randomx_program_aarch64_pair_resume)
+	.global DECL(randomx_program_aarch64_pair_mix)
+	.global DECL(randomx_program_aarch64_pair_mask1)
+	.global DECL(randomx_program_aarch64_pair_mask2)
+
+	# Switch programs after each iteration to hide dataset latency.
+	.balign 16
+DECL(randomx_program_aarch64_pair):
+	bti	c
+	stp	x29, x30, [sp, -96]!
+	mov	x29, sp
+	stp	x19, x20, [sp, 16]
+	stp	x21, x22, [sp, 32]
+	stp	x23, x24, [sp, 48]
+	stp	x25, x26, [sp, 64]
+	stp	x27, x28, [sp, 80]
+	mov	x3, x0
+	mov	x16, 0x00FFFFFFFFC00000
+	dup	v29.2d, x16
+	mov	x16, 0x80f0000000000000
+	dup	v31.2d, x16
+
+DECL(randomx_program_aarch64_pair_resume):
+	bti	j
+	ldr	x8, [x3, RX_PAIR_FPCR]
+	ldp	x1, x2, [x3, RX_PAIR_DATASET]
+	ldp	x9, x10, [x3, RX_PAIR_MXMA]
+	ldp	x4, x5, [x3]
+	ldp	x6, x7, [x3, 16]
+	ldp	x12, x13, [x3, 32]
+	ldp	x14, x15, [x3, 48]
+	ldp	q24, q25, [x3, 192]
+	ldp	q26, q27, [x3, 224]
+	ldr	q30, [x3, 64]
+	adr	x30, literal_v0
+
+	ldp	x0, x11, [x30, -96]
+	ldp	x21, x22, [x30, -80]
+	ldp	x23, x24, [x30, -64]
+	ldp	x25, x26, [x30, -48]
+	ldp	x27, x28, [x30, -32]
+
+	lsr	x20, x10, 32
+DECL(randomx_program_aarch64_pair_mask1):
+	and	w16, w10, 1
+	and	w17, w20, 1
+	add	x16, x16, x2
+	add	x17, x17, x2
+
+	# x10 is free once both scratchpad addresses have been calculated.
+	ldp	x10, x30, [x30, -16]
+	rbit	x20, x8
+	msr	fpcr, x20
+	b	L_pair_loads
+
+DECL(randomx_program_aarch64_pair_mix):
+	eor	v16.16b, v16.16b, v20.16b
+	eor	v17.16b, v17.16b, v21.16b
+	eor	v18.16b, v18.16b, v22.16b
+	eor	v19.16b, v19.16b, v23.16b
+	stp	q16, q17, [x16]
+	stp	q18, q19, [x16, 32]
+
+	lsr	x20, x10, 32
+DECL(randomx_program_aarch64_pair_mask2):
+	and	w16, w10, 1
+	and	w17, w20, 1
+	prfm	pldl1keep, [x2, x16]
+	prfm	pldl1keep, [x2, x17]
+
+	ldr	x19, [x3, RX_PAIR_REMAINING]
+	stp	x4, x5, [x3, 0]
+	stp	x6, x7, [x3, 16]
+	stp	x12, x13, [x3, 32]
+	stp	x14, x15, [x3, 48]
+	stp	x9, x10, [x3, RX_PAIR_MXMA]
+	subs	x19, x19, 1
+	stp	x8, x19, [x3, RX_PAIR_FPCR]
+	beq	L_pair_last
+
+	ldp	x3, x20, [x3, RX_PAIR_OTHER]
+	br	x20
+
+L_pair_last:
+	# Only the final F and E values are needed outside the loop.
+	stp	q16, q17, [x3, 64]
+	stp	q18, q19, [x3, 96]
+	stp	q20, q21, [x3, 128]
+	stp	q22, q23, [x3, 160]
+	ldp	x3, x20, [x3, RX_PAIR_OTHER]
+	ldr	x19, [x3, RX_PAIR_REMAINING]
+	cbz	x19, L_pair_exit
+	br	x20
+
+L_pair_exit:
+	ldp	x19, x20, [sp, 16]
+	ldp	x21, x22, [sp, 32]
+	ldp	x23, x24, [sp, 48]
+	ldp	x25, x26, [sp, 64]
+	ldp	x27, x28, [sp, 80]
+	ldp	x29, x30, [sp], 96
+	ret
+#endif
 
 
 # Input parameters

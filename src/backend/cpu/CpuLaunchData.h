@@ -37,12 +37,32 @@
 #include <vector>
 
 
+#ifdef XMRIG_ARM64_RX_PAIR
+#   include <mutex>
+#endif
+
+
 namespace xmrig {
 
 
 class CpuConfig;
 class CpuThread;
 class Miner;
+
+
+#ifdef XMRIG_ARM64_RX_PAIR
+class RxJobProgress
+{
+public:
+    bool addWorker(uint64_t sequence);
+    bool finishWorker(uint64_t sequence);
+
+private:
+    std::mutex m_mutex;
+    size_t m_workers    = 0;
+    uint64_t m_sequence = 0;
+};
+#endif
 
 
 class CpuLaunchData
@@ -71,8 +91,12 @@ public:
     const int64_t affinity;
     const Miner *miner;
     const size_t threads;
-    const uint32_t intensity;
+    uint32_t intensity;
     const Affinities affinities;
+
+#   ifdef XMRIG_ARM64_RX_PAIR
+    std::shared_ptr<RxJobProgress> rxJob;
+#   endif
 };
 
 
