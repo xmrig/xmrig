@@ -44,6 +44,7 @@
 - HTTP API: added limits of 1 MB per request and 64 connections.
 - KawPow: fixed crash on jobs with an invalid block height.
 - Stratum: fixed `client.reconnect`, the old connection was not closed.
+- Fixed aborts in builds with enabled assertions, for example Arch Linux and Debian packages.
 
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.

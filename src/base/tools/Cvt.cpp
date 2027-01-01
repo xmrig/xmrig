@@ -148,7 +148,7 @@ template<typename T>
 inline bool fromHexImpl(T &buf, const char *in, size_t size)
 {
     assert(in != nullptr && size > 0);
-    if (in == nullptr || size == 0) {
+    if (in == nullptr || size < 2) {
         return false;
     }
 
