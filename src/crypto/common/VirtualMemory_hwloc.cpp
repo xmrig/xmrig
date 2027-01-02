@@ -26,6 +26,76 @@
 #include <hwloc.h>
 
 
+#ifdef __linux__
+#include <cstdio>
+#include <unistd.h>
+#endif
+
+
+namespace xmrig {
+
+
+// Returns the closest NUMA node with local memory for a CPU that belongs to a memoryless node (for example, when not all memory channels are populated).
+// hwloc doesn't report memoryless nodes, so their distances have to be read directly from sysfs.
+static hwloc_obj_t closestNodeWithMemory(int64_t cpu)
+{
+    hwloc_obj_t best = nullptr;
+
+#   ifdef __linux__
+    constexpr unsigned kMaxNodes = 1024;
+
+    char path[128];
+    unsigned cpuNode = 0;
+
+    for (; cpuNode < kMaxNodes; ++cpuNode) {
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%" PRId64 "/node%u", cpu, cpuNode);
+        if (access(path, F_OK) == 0) {
+            break;
+        }
+    }
+
+    if (cpuNode == kMaxNodes) {
+        return nullptr;
+    }
+
+    snprintf(path, sizeof(path), "/sys/devices/system/node/node%u/distance", cpuNode);
+
+    FILE *fp = fopen(path, "r");
+    if (!fp) {
+        return nullptr;
+    }
+
+    unsigned bestDistance = 0;
+    unsigned distance     = 0;
+
+    // The file has one value per online node, in ascending order of node IDs
+    for (unsigned node = 0; node < kMaxNodes; ++node) {
+        snprintf(path, sizeof(path), "/sys/devices/system/node/node%u", node);
+        if (access(path, F_OK) != 0) {
+            continue;
+        }
+
+        if (fscanf(fp, "%u", &distance) != 1) {
+            break;
+        }
+
+        auto obj = hwloc_get_numanode_obj_by_os_index(Cpu::info()->topology(), node);
+        if (obj && (!best || distance < bestDistance)) {
+            best         = obj;
+            bestDistance = distance;
+        }
+    }
+
+    fclose(fp);
+#   endif
+
+    return best;
+}
+
+
+} // namespace xmrig
+
+
 uint32_t xmrig::VirtualMemory::bindToNUMANode(int64_t affinity)
 {
     if (affinity < 0 || Cpu::info()->nodes() < 2) {
@@ -34,11 +104,17 @@ uint32_t xmrig::VirtualMemory::bindToNUMANode(int64_t affinity)
 
     auto pu = hwloc_get_pu_obj_by_os_index(Cpu::info()->topology(), static_cast<unsigned>(affinity));
 
-    if (pu == nullptr || !Cpu::info()->membind(pu->nodeset)) {
+    if (pu != nullptr && Cpu::info()->membind(pu->nodeset)) {
+        return hwloc_bitmap_first(pu->nodeset);
+    }
+
+    auto node = pu ? closestNodeWithMemory(affinity) : nullptr;
+
+    if (node == nullptr || !Cpu::info()->membind(node->nodeset)) {
         LOG_WARN("CPU #%02" PRId64 " warning: \"can't bind memory\"", affinity);
 
         return 0;
     }
 
-    return hwloc_bitmap_first(pu->nodeset);
+    return node->os_index;
 }
