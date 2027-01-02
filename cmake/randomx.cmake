@@ -93,6 +93,21 @@ if (WITH_RANDOMX)
         set_property(SOURCE src/crypto/randomx/jit_compiler_rv64_static.S PROPERTY LANGUAGE C)
         set_property(SOURCE src/crypto/randomx/jit_compiler_rv64_vector_static.S PROPERTY LANGUAGE C)
 
+        # RVV 0.7.1 code for T-Head C910/C920, it's selected at runtime. Check if the assembler supports it
+        try_compile(XMRIG_HAVE_XTHEADVECTOR
+            ${CMAKE_CURRENT_BINARY_DIR}/
+            ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_xtheadvector.S)
+
+        if (XMRIG_HAVE_XTHEADVECTOR)
+            message(STATUS "XTheadVector code enabled")
+            add_definitions(-DXMRIG_XTHEADVECTOR)
+            list(APPEND SOURCES_CRYPTO
+                 src/crypto/randomx/aes_hash_rv64_xtheadvector.cpp
+                 src/crypto/randomx/aes_hash_rv64_xtheadvector_static.S
+                )
+            set_property(SOURCE src/crypto/randomx/aes_hash_rv64_xtheadvector_static.S PROPERTY LANGUAGE C)
+        endif()
+
         set(RV64_VECTOR_FILE_ARCH "rv64gcv")
 
         if (ARCH STREQUAL "native")

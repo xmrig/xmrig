@@ -26,6 +26,7 @@ struct riscv_cpu_desc
     String uarch;
     bool has_vector = false;
     bool has_aes = false;
+    bool has_xtheadvector = false;
     
     inline bool isReady() const { return !isa.isNull(); }
 };
@@ -94,6 +95,9 @@ static bool read_riscv_cpuinfo(riscv_cpu_desc *desc)
                 else if ((s == "zvkn") || (s == "zvknc") || (s == "zvkned") || (s == "zvkng")){
                     desc->has_aes = true;
                 }
+                else if (s == "xtheadvector") {
+                    desc->has_xtheadvector = true;
+                }
             }
         }
         
@@ -128,6 +132,16 @@ String cpu_name_riscv()
     }
 
     return "RISC-V";
+}
+
+// RVV 0.7.1 (T-Head C906, C910, C920), it's not compatible with RVV 1.0
+bool has_riscv_xtheadvector()
+{
+    riscv_cpu_desc desc;
+    if (read_riscv_cpuinfo(&desc)) {
+        return desc.has_xtheadvector;
+    }
+    return false;
 }
 
 bool has_riscv_vector()

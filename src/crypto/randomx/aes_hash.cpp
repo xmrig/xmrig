@@ -28,7 +28,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <thread>
 #include <vector>
-#include <array>
 
 #include "crypto/randomx/aes_hash.hpp"
 #include "base/tools/Chrono.h"
@@ -43,6 +42,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #ifdef XMRIG_RISCV
 #include "crypto/randomx/aes_hash_rv64_vector.hpp"
 #include "crypto/randomx/aes_hash_rv64_zvkned.hpp"
+#ifdef XMRIG_XTHEADVECTOR
+#include "crypto/randomx/aes_hash_rv64_xtheadvector.hpp"
+namespace xmrig { extern bool has_riscv_xtheadvector(); }
+#endif
 #endif
 
 #define AES_HASH_1R_STATE0 0xd7983aad, 0xcc82db47, 0x9fa856de, 0x92b52c0d
@@ -463,12 +466,18 @@ void SelectSoftAESImpl(size_t threadsCount)
 {
 	constexpr uint64_t test_length_ms = 100;
 
-	const std::array<hashAndFillAes1Rx4_impl *, 4> impl = {
+	std::vector<hashAndFillAes1Rx4_impl *> impl = {
 		&hashAndFillAes1Rx4<1,1>,
 		&hashAndFillAes1Rx4<2,1>,
 		&hashAndFillAes1Rx4<2,2>,
 		&hashAndFillAes1Rx4<2,4>,
 	};
+
+#ifdef XMRIG_XTHEADVECTOR
+	if (xmrig::has_riscv_xtheadvector()) {
+		impl.push_back(&hashAndFillAes1Rx4_XTheadVector);
+	}
+#endif
 
 	size_t fast_idx = 0;
 	double fast_speed = 0.0;
