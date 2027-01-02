@@ -103,6 +103,7 @@ public:
     static cl_ulong getUlong(cl_device_id id, cl_device_info param, cl_ulong defaultValue = 0) noexcept;
     static cl_ulong getUlong(cl_mem memobj, cl_mem_info param_name, cl_ulong defaultValue = 0) noexcept;
     static std::vector<cl_platform_id> getPlatformIDs() noexcept;
+    static std::vector<unsigned char> getProgramBinary(cl_program program, cl_device_id device);
     static String getProgramBuildLog(cl_program program, cl_device_id device) noexcept;
     static String getString(cl_device_id id, cl_device_info param) noexcept;
     static String getString(cl_kernel kernel, cl_kernel_info param_name) noexcept;

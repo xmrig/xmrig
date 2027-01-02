@@ -125,7 +125,7 @@ cl_program xmrig::OclCache::build(const IOclRunner *runner)
 
     cl_program program = createFromSource(runner);
     if (runner->data().cache && program) {
-        save(program, fileName);
+        save(program, runner->data().device.id(), fileName);
     }
 
     return program;
@@ -154,17 +154,10 @@ std::string xmrig::OclCache::cacheKey(const IOclRunner *runner)
 }
 
 
-void xmrig::OclCache::save(cl_program program, const std::string &fileName)
+void xmrig::OclCache::save(cl_program program, cl_device_id device, const std::string &fileName)
 {
-    size_t size = 0;
-    if (OclLib::getProgramInfo(program, CL_PROGRAM_BINARY_SIZES, sizeof(size), &size) != CL_SUCCESS) {
-        return;
-    }
-
-    std::vector<char> binary(size);
-
-    char *data = binary.data();
-    if (OclLib::getProgramInfo(program, CL_PROGRAM_BINARIES, sizeof(char *), &data) != CL_SUCCESS) {
+    const auto binary = OclLib::getProgramBinary(program, device);
+    if (binary.empty()) {
         return;
     }
 
@@ -172,6 +165,6 @@ void xmrig::OclCache::save(cl_program program, const std::string &fileName)
 
     std::ofstream file_stream;
     file_stream.open(fileName, std::ofstream::out | std::ofstream::binary);
-    file_stream.write(binary.data(), static_cast<int64_t>(binary.size()));
+    file_stream.write(reinterpret_cast<const char *>(binary.data()), static_cast<std::streamsize>(binary.size()));
     file_stream.close();
 }

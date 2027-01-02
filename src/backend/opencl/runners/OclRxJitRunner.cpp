@@ -16,7 +16,9 @@
  *   along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <cstring>
 #include <stdexcept>
+#include <vector>
 
 
 #include "backend/opencl/runners/OclRxJitRunner.h"
@@ -102,23 +104,18 @@ bool xmrig::OclRxJitRunner::loadAsmProgram()
     uint32_t elf_header_flags = 0;
     const uint32_t elf_header_flags_offset = 0x30;
 
-    size_t bin_size = 0;
-    if (OclLib::getProgramInfo(m_program, CL_PROGRAM_BINARY_SIZES, sizeof(bin_size), &bin_size) != CL_SUCCESS) {
+    const cl_device_id device = data().device.id();
+    const auto binary_data    = OclLib::getProgramBinary(m_program, device);
+    if (binary_data.empty()) {
         return false;
     }
 
-    std::vector<char> binary_data(bin_size);
-    char* tmp[1] = { binary_data.data() };
-    if (OclLib::getProgramInfo(m_program, CL_PROGRAM_BINARIES, sizeof(char*), tmp) != CL_SUCCESS) {
-        return false;
+    if (binary_data.size() >= elf_header_flags_offset + sizeof(elf_header_flags)) {
+        std::memcpy(&elf_header_flags, binary_data.data() + elf_header_flags_offset, sizeof(elf_header_flags));
     }
 
-    if (bin_size >= elf_header_flags_offset + sizeof(uint32_t)) {
-        elf_header_flags = *reinterpret_cast<uint32_t*>((binary_data.data() + elf_header_flags_offset));
-    }
-
-    size_t len              = 0;
-    unsigned char *binary   = nullptr;
+    size_t len                  = 0;
+    const unsigned char *binary = nullptr;
 
     switch (m_gcn_version) {
     case 14:
@@ -135,16 +132,18 @@ bool xmrig::OclRxJitRunner::loadAsmProgram()
         break;
     }
 
-    // Set correct internal device ID in the pre-compiled binary
+    // Runners can build concurrently from the same embedded binary.
+    std::vector<unsigned char> patched;
     if (elf_header_flags) {
-        *reinterpret_cast<uint32_t*>(binary + elf_header_flags_offset) = elf_header_flags;
+        patched.assign(binary, binary + len);
+        std::memcpy(patched.data() + elf_header_flags_offset, &elf_header_flags, sizeof(elf_header_flags));
+        binary = patched.data();
     }
 
-    cl_int status   = 0;
-    cl_int ret      = 0;
-    cl_device_id device = data().device.id();
+    cl_int status = 0;
+    cl_int ret    = 0;
 
-    m_asmProgram = OclLib::createProgramWithBinary(ctx(), 1, &device, &len, (const unsigned char**) &binary, &status, &ret);
+    m_asmProgram = OclLib::createProgramWithBinary(ctx(), 1, &device, &len, &binary, &status, &ret);
     if (ret != CL_SUCCESS) {
         return false;
     }

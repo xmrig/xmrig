@@ -23,7 +23,8 @@
 #include <string>
 
 
-using cl_program = struct _cl_program *;
+using cl_device_id = struct _cl_device_id *;
+using cl_program   = struct _cl_program *;
 
 
 namespace xmrig {
@@ -42,7 +43,7 @@ public:
 private:
     static std::string prefix();
     static void createDirectory();
-    static void save(cl_program program, const std::string &fileName);
+    static void save(cl_program program, cl_device_id device, const std::string &fileName);
 };
 
 
