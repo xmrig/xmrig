@@ -18,6 +18,7 @@
 
 #include "base/io/json/Json.h"
 #include "3rdparty/rapidjson/document.h"
+#include "3rdparty/rapidjson/prettywriter.h"
 
 
 #include <cassert>
@@ -204,6 +205,19 @@ unsigned xmrig::Json::getUint(const rapidjson::Value &obj, const char *key, unsi
     }
 
     return defaultValue;
+}
+
+
+bool xmrig::Json::save(const char *fileName, const rapidjson::Document &doc)
+{
+    rapidjson::StringBuffer buffer;
+    rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
+
+#   ifdef XMRIG_JSON_SINGLE_LINE_ARRAY
+    writer.SetFormatOptions(rapidjson::kFormatSingleLineArray);
+#   endif
+
+    return fileName && *fileName && doc.Accept(writer) && saveFile(fileName, buffer.GetString(), buffer.GetSize());
 }
 
 

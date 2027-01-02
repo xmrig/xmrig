@@ -46,6 +46,8 @@ public:
     Watcher(const String &path, IWatcherListener *listener);
     ~Watcher() override;
 
+    void queueUpdate();
+
 protected:
     inline void onTimer(const Timer *) override { reload(); }
 
@@ -54,7 +56,6 @@ private:
 
     static void onFsEvent(uv_fs_event_t *handle, const char *filename, int events, int status);
 
-    void queueUpdate();
     void reload();
     void start();
 

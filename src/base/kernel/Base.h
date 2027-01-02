@@ -64,6 +64,8 @@ protected:
 #   endif
 
 private:
+    int reloadConfig(const rapidjson::Value &json);
+
     BasePrivate *d_ptr;
 };
 

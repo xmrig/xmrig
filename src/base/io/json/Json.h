@@ -53,6 +53,7 @@ public:
 
 private:
     static bool convertOffset(std::istream &ifs, size_t offset, size_t &line, size_t &pos, std::vector<std::string> &s);
+    static bool saveFile(const char *fileName, const char *data, size_t size);
 };
 
 

@@ -31,6 +31,7 @@
 #include "base/kernel/interfaces/IBaseListener.h"
 #include "base/kernel/Platform.h"
 #include "base/kernel/Process.h"
+#include "base/net/dns/Dns.h"
 #include "base/net/tools/NetBuffer.h"
 #include "core/config/Config.h"
 #include "core/config/ConfigTransform.h"
@@ -221,8 +222,8 @@ void xmrig::Base::start()
     api()->start();
 #   endif
 
-    if (config()->isShouldSave()) {
-        config()->save();
+    if (config()->isShouldSave() && !config()->fileName().isNull() && !config()->save()) {
+        LOG_WARN("%s " YELLOW("failed to save configuration to \"%s\""), Tags::config(), config()->fileName().data());
     }
 
     if (config()->isWatch()) {
@@ -258,29 +259,39 @@ bool xmrig::Base::isBackground() const
 
 bool xmrig::Base::reload(const rapidjson::Value &json)
 {
+    return reloadConfig(json) == 204;
+}
+
+
+int xmrig::Base::reloadConfig(const rapidjson::Value &json)
+{
     JsonReader reader(json);
     if (reader.isEmpty()) {
-        return false;
+        return 400;
     }
 
-    auto config = new Config();
-    if (!config->read(reader, d_ptr->config->fileName())) {
-        delete config;
+    const bool colors  = Log::isColors();
+    const auto verbose = Log::verbose();
+    const auto dns     = Dns::config();
 
-        return false;
+    std::unique_ptr<Config> config(new Config());
+    const bool valid = config->read(reader, d_ptr->config->fileName());
+    if (!valid || (!config->fileName().isNull() && !config->save())) {
+        Log::setColors(colors);
+        Log::setVerbose(verbose);
+        Dns::set(dns);
+
+        return valid ? 500 : 400;
     }
 
-    const bool saved = config->save();
-
-    if (config->isWatch() && d_ptr->watcher && saved) {
-        delete config;
-
-        return true;
+    if (config->isWatch() && d_ptr->watcher) {
+        d_ptr->watcher->queueUpdate();
+    }
+    else {
+        d_ptr->replace(config.release());
     }
 
-    d_ptr->replace(config);
-
-    return true;
+    return 204;
 }
 
 
@@ -334,12 +345,7 @@ void xmrig::Base::onRequest(IApiRequest &request)
     else if (request.method() == IApiRequest::METHOD_PUT || request.method() == IApiRequest::METHOD_POST) {
         if (request.url() == kConfigPathV1 || request.url() == kConfigPathV2) {
             request.accept();
-
-            if (!reload(request.json())) {
-                return request.done(400);
-            }
-
-            request.done(204);
+            request.done(reloadConfig(request.json()));
         }
     }
 }
