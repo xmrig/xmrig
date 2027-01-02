@@ -73,7 +73,7 @@ rapidjson::Value xmrig::CpuConfig::toJSON(rapidjson::Document &doc) const
     obj.AddMember(StringRef(kMemoryPool),   m_memoryPool < 1 ? Value(m_memoryPool < 0) : Value(m_memoryPool), allocator);
     obj.AddMember(StringRef(kYield),        m_yield, allocator);
 
-    if (m_threads.isEmpty()) {
+    if (m_threads.isEmpty() || m_limit != 100) {
         obj.AddMember(StringRef(kMaxThreadsHint), m_limit, allocator);
     }
 
