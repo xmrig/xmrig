@@ -135,6 +135,22 @@ if (XMRIG_RISCV)
         set(RVARCH_ZVKNED OFF)
     endif()
 
+    # T-Head C906/C910/C920 vendor extensions
+    set(RVARCH_XTHEAD_EXT "_xtheadba_xtheadbb_xtheadbs_xtheadcondmov_xtheadmac_xtheadmemidx_xtheadmempair")
+
+    try_run(RANDOMX_XTHEAD_RUN_FAIL
+        RANDOMX_XTHEAD_COMPILE_OK
+        ${CMAKE_CURRENT_BINARY_DIR}/
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/crypto/randomx/tests/riscv64_xthead.S
+        COMPILE_DEFINITIONS "-march=rv64gc${RVARCH_XTHEAD_EXT}")
+
+    if (RANDOMX_XTHEAD_COMPILE_OK AND NOT RANDOMX_XTHEAD_RUN_FAIL)
+        set(RVARCH_XTHEAD ON)
+        message(STATUS "RISC-V T-Head extensions detected")
+    else()
+        set(RVARCH_XTHEAD OFF)
+    endif()
+
     # for native builds, enable Zba and Zbb if supported by the CPU
     if (ARCH STREQUAL "native")
         if (RVARCH_V)
@@ -154,6 +170,9 @@ if (XMRIG_RISCV)
         endif()
         if (RVARCH_ZVKNED)
             set(RVARCH "${RVARCH}_zvkned")
+        endif()
+        if (RVARCH_XTHEAD)
+            set(RVARCH "${RVARCH}${RVARCH_XTHEAD_EXT}")
         endif()
     endif()
 

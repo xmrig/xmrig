@@ -439,8 +439,13 @@ DECL(randomx_riscv64_data_read_v2_tweak):
     xor x21, x21, x9
     add x7, x7, x6
     xor x22, x22, x30
+#ifdef __riscv_xtheadba
+    /* prefetch - makes a big difference on T-Head C920 */
+    ld x0, 0(x7)
+#else
     /* prefetch - doesn't seem to have any effect */
     /* ld x0, 0(x7) */
+#endif
     xor x23, x23, x31
     /* swap mx <-> ma */
 #ifdef __riscv_zbb
