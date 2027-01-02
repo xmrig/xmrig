@@ -28,6 +28,7 @@ using uv_connect_t          = struct uv_connect_s;
 using uv_handle_t           = struct uv_handle_s;
 using uv_stream_t           = struct uv_stream_s;
 using uv_tcp_t              = struct uv_tcp_s;
+using uv_timer_t            = struct uv_timer_s;
 
 
 #include "base/net/http/HttpData.h"
@@ -69,6 +70,7 @@ public:
 
     static HttpContext *get(uint64_t id);
     static void closeAll();
+    static size_t requestCount();
 
 protected:
     uv_tcp_t *m_tcp;
@@ -82,6 +84,7 @@ private:
 
     void setHeader();
 
+    uv_timer_t *m_deadline = nullptr;
     size_t m_headerBytes = 0;
     bool m_wasHeaderValue           = false;
     const uint64_t m_timestamp;

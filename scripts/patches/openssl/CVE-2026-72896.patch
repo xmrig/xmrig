@@ -1,0 +1,175 @@
+From 21f73c3321fd4e0da4ee4110731b91771acd89e7 Mon Sep 17 00:00:00 2001
+From: Daniel Kubec <kubec@openssl.foundation>
+Date: Mon, 14 Dec 2026 16:37:36 +0000
+Subject: [PATCH] CCM: Fix nonce truncation when parameters are set after the
+ key
+
+The CCM L and M parameters were encoded into the flags octet only when the key
+was set. A nonce length or a tag length set afterwards was accepted but not used.
+The nonce was silently truncated to the length valid at key setup, 7 bytes by
+default, so nonces that differ only in the remaining bytes gave the same
+keystream and tag. A changed tag length made fetching the tag fail.
+
+Encode both parameters for every message in the setiv hooks of the generic and
+the s390x backends. When the nonce length changes, require the message length to
+be passed again, so that the new nonce is used.
+
+TLS is not affected, it sets the parameters before the key.
+
+Fixes CVE-2026-72896
+
+Assisted-by: Claude:claude-fable-5-2
+
+Co-authored-by: Billy Brumley <bbb@iki.fi>
+Reviewed-by: Neil Horman <nhorman@openssl.org>
+Reviewed-by: Tomas Mraz <tomas@openssl.foundation>
+Reviewed-by: Bob Beck <beck@openssl.org>
+Reviewed-by: Nikola Pajkovsky <nikolap@openssl.org>
+Merge-date: Mon Dec 28 16:10:23 2026
+Merged-from: https://github.com/openssl/openssl/pull/34591
+---
+ doc/man3/EVP_EncryptInit.pod                      | 15 ++++++++++++---
+ .../implementations/ciphers/cipher_aes_hw_s390x.c | 12 +++++++++---
+ .../implementations/ciphers/ciphercommon_ccm.c    | 12 ++++++++++++
+ .../implementations/ciphers/ciphercommon_ccm_hw.c |  8 ++++++++
+ .../include/prov/ciphercommon_ccm.h               |  1 +
+ 5 files changed, 42 insertions(+), 6 deletions(-)
+
+diff --git a/doc/man3/EVP_EncryptInit.pod b/doc/man3/EVP_EncryptInit.pod
+index dee05aaec3469..8c31fc4a318af 100644
+--- a/doc/man3/EVP_EncryptInit.pod
++++ b/doc/man3/EVP_EncryptInit.pod
+@@ -1601,16 +1601,25 @@ The tag length is often referred to as B<M>. If not set a default value is
+ used (12 for AES). When decrypting, the tag needs to be set before passing
+ in data to be decrypted, but as in GCM and OCB mode, it can be set after
+ passing additional authenticated data (see L</AEAD INTERFACE>).
++The tag length can be set before or after the key. As it is authenticated
++together with the message, it must be set before the total plaintext or
++ciphertext length is passed. A tag value that is set later, after passing the
++additional authenticated data, must have that length. If it is not the default
++one, set it first by a call with the C<tag> parameter set to NULL. If the tag
++length is changed after the total length was passed, processing the message
++fails.
+ 
+ =item EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_CCM_SET_L, ivlen, NULL)
+ 
+ Sets the CCM B<L> value. If not set a default is used (8 for AES).
++The same rules apply as for B<EVP_CTRL_AEAD_SET_IVLEN>.
+ 
+ =item EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, ivlen, NULL)
+ 
+-Sets the CCM nonce (IV) length. This call can only be made before specifying a
+-nonce value. The nonce length is given by B<15 - L> so it is 7 by default for
+-AES.
++Sets the CCM nonce (IV) length. This call can be made before or after the key
++is set. Changing the nonce length discards a nonce that was already set and
++any message in progress, so the nonce has to be set again afterwards. The
++nonce length is given by B<15 - L> so it is 7 by default for AES.
+ 
+ =back
+ 
+diff --git a/providers/implementations/ciphers/cipher_aes_hw_s390x.c b/providers/implementations/ciphers/cipher_aes_hw_s390x.c
+index e9e81f47467a7..f0a5746a2a752 100644
+--- a/providers/implementations/ciphers/cipher_aes_hw_s390x.c
++++ b/providers/implementations/ciphers/cipher_aes_hw_s390x.c
+@@ -555,7 +555,8 @@ static int s390x_aes_ccm_initkey(PROV_CCM_CTX *ctx,
+     /* Store encoded m and l. */
+     sctx->ccm.s390x.nonce.b[0] = ((ctx->l - 1) & 0x7)
+         | (((ctx->m - 2) >> 1) & 0x7) << 3;
+-    memset(sctx->ccm.s390x.nonce.b + 1, 0, sizeof(sctx->ccm.s390x.nonce.b));
++    memset(sctx->ccm.s390x.nonce.b + 1, 0,
++        sizeof(sctx->ccm.s390x.nonce.b) - 1);
+     sctx->ccm.s390x.blocks = 0;
+     ctx->key_set = 1;
+     return 1;
+@@ -567,7 +568,12 @@ static int s390x_aes_ccm_setiv(PROV_CCM_CTX *ctx,
+ {
+     PROV_AES_CCM_CTX *sctx = (PROV_AES_CCM_CTX *)ctx;
+ 
+-    sctx->ccm.s390x.nonce.b[0] &= ~S390X_CCM_AAD_FLAG;
++    /*
++     * Encode m and l for every message, they can be changed after the key
++     * was set. This clears the AAD flag as well.
++     */
++    sctx->ccm.s390x.nonce.b[0] = ((ctx->l - 1) & 0x7)
++        | (((ctx->m - 2) >> 1) & 0x7) << 3;
+     sctx->ccm.s390x.nonce.g[1] = mlen;
+     memcpy(sctx->ccm.s390x.nonce.b + 1, nonce, 15 - ctx->l);
+     return 1;
+@@ -741,7 +747,7 @@ static int s390x_aes_ccm_gettag(PROV_CCM_CTX *ctx,
+ {
+     PROV_AES_CCM_CTX *sctx = (PROV_AES_CCM_CTX *)ctx;
+ 
+-    if (tlen > ctx->m)
++    if (tlen != ctx->msg_m)
+         return 0;
+     memcpy(tag, sctx->ccm.s390x.kmac.icv.b, tlen);
+     return 1;
+diff --git a/providers/implementations/ciphers/ciphercommon_ccm.c b/providers/implementations/ciphers/ciphercommon_ccm.c
+index 083a66ec93163..8baf023036c76 100644
+--- a/providers/implementations/ciphers/ciphercommon_ccm.c
++++ b/providers/implementations/ciphers/ciphercommon_ccm.c
+@@ -116,6 +116,7 @@ int ossl_ccm_set_ctx_params(void *vctx, const OSSL_PARAM params[])
+         if (ctx->l != ivlen) {
+             ctx->l = ivlen;
+             ctx->iv_set = 0;
++            ctx->len_set = 0;
+         }
+     }
+ 
+@@ -336,6 +337,7 @@ static int ccm_set_iv(PROV_CCM_CTX *ctx, size_t mlen)
+     if (!hw->setiv(ctx, ctx->iv, ccm_get_ivlen(ctx), mlen))
+         return 0;
+     ctx->len_set = 1;
++    ctx->msg_m = ctx->m;
+     return 1;
+ }
+ 
+@@ -424,6 +426,16 @@ static int ccm_cipher_internal(PROV_CCM_CTX *ctx, unsigned char *out,
+         if (!ctx->len_set && !ccm_set_iv(ctx, len))
+             goto err;
+ 
++        /*
++         * The tag length is authenticated together with the message. It was
++         * encoded when the message length was passed and it cannot be changed
++         * for this message any more.
++         */
++        if (ctx->m != ctx->msg_m) {
++            ERR_raise(ERR_LIB_PROV, PROV_R_INVALID_TAG_LENGTH);
++            goto err;
++        }
++
+         if (ctx->enc) {
+             if (!hw->auth_encrypt(ctx, in, out, len, NULL, 0))
+                 goto err;
+diff --git a/providers/implementations/ciphers/ciphercommon_ccm_hw.c b/providers/implementations/ciphers/ciphercommon_ccm_hw.c
+index 21160fbe6120f..256a87163c762 100644
+--- a/providers/implementations/ciphers/ciphercommon_ccm_hw.c
++++ b/providers/implementations/ciphers/ciphercommon_ccm_hw.c
+@@ -13,6 +13,14 @@
+ int ossl_ccm_generic_setiv(PROV_CCM_CTX *ctx, const unsigned char *nonce,
+     size_t nlen, size_t mlen)
+ {
++    /*
++     * CRYPTO_ccm128_init() encodes L and M into the flags octet, but it is
++     * only called when the key is set. Both can be changed after that, so
++     * encode them for every message. Otherwise the nonce would be truncated
++     * to the length that was valid when the key was set.
++     */
++    ctx->ccm_ctx.nonce.c[0] = (unsigned char)(((ctx->l - 1) & 0x7)
++        | (((ctx->m - 2) >> 1) & 0x7) << 3);
+     return CRYPTO_ccm128_setiv(&ctx->ccm_ctx, nonce, nlen, mlen) == 0;
+ }
+ 
+diff --git a/providers/implementations/include/prov/ciphercommon_ccm.h b/providers/implementations/include/prov/ciphercommon_ccm.h
+index 43baf74b8e582..61783375f7964 100644
+--- a/providers/implementations/include/prov/ciphercommon_ccm.h
++++ b/providers/implementations/include/prov/ciphercommon_ccm.h
+@@ -42,6 +42,7 @@ typedef struct prov_ccm_st {
+     unsigned int tag_set : 1; /* Set if tag is valid */
+     unsigned int len_set : 1; /* Set if message length set */
+     size_t l, m; /* L and M parameters from RFC3610 */
++    size_t msg_m; /* M encoded for the current or the last message */
+     size_t keylen;
+     size_t tls_aad_len; /* TLS AAD length */
+     size_t tls_aad_pad_sz;

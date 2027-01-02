@@ -128,12 +128,14 @@ xmrig::TlsContext *xmrig::TlsContext::create(const TlsConfig &config)
 
 bool xmrig::TlsContext::load(const TlsConfig &config)
 {
-    m_ctx = SSL_CTX_new(SSLv23_server_method());
+    m_ctx = SSL_CTX_new(TLS_server_method());
     if (m_ctx == nullptr) {
         LOG_ERR("Unable to create SSL context");
 
         return false;
     }
+
+    if (SSL_CTX_set_min_proto_version(m_ctx, TLS1_2_VERSION) != 1) return false;
 
     const auto cert = Env::expand(config.cert());
     if (SSL_CTX_use_certificate_chain_file(m_ctx, cert) <= 0) {

@@ -87,6 +87,15 @@ xmrig::HttpContext::HttpContext(int parser_type, const std::weak_ptr<IHttpListen
     llhttp_init(m_parser, static_cast<llhttp_type_t>(parser_type), &http_settings);
 
     m_parser->data = m_tcp->data = this;
+    if (parser_type == HTTP_REQUEST) {
+        m_deadline = new uv_timer_t;
+        uv_timer_init(uv_default_loop(), m_deadline);
+        m_deadline->data = this;
+        // Absolute lifetime: a trickle of bytes cannot extend the deadline.
+        uv_timer_start(m_deadline, [](uv_timer_t *timer) {
+            static_cast<HttpContext *>(timer->data)->close(UV_ETIMEDOUT);
+        }, 15000, 0);
+    }
 
     if (http_settings.on_message_complete == nullptr) {
         attach(&http_settings);
@@ -166,6 +175,13 @@ void xmrig::HttpContext::close(int status)
     }
 
     storage.erase(id());
+    if (m_deadline) {
+        uv_timer_stop(m_deadline);
+        uv_close(reinterpret_cast<uv_handle_t *>(m_deadline), [](uv_handle_t *timer) {
+            delete reinterpret_cast<uv_timer_t *>(timer);
+        });
+        m_deadline = nullptr;
+    }
 
     if (!uv_is_closing(handle())) {
         uv_close(handle(), [](uv_handle_t *handle) -> void { delete reinterpret_cast<HttpContext*>(handle->data); });
@@ -183,11 +199,14 @@ xmrig::HttpContext *xmrig::HttpContext::get(uint64_t id)
 
 void xmrig::HttpContext::closeAll()
 {
-    for (auto &kv : storage) {
-        if (!uv_is_closing(kv.second->handle())) {
-            uv_close(kv.second->handle(), [](uv_handle_t *handle) -> void { delete reinterpret_cast<HttpContext*>(handle->data); });
-        }
-    }
+    while (!storage.empty()) storage.begin()->second->close();
+}
+
+
+size_t xmrig::HttpContext::requestCount() {
+    return std::count_if(storage.begin(), storage.end(), [](const std::pair<const uint64_t, HttpContext *> &entry) {
+        return entry.second->isRequest();
+    });
 }
 
 
@@ -265,9 +284,10 @@ void xmrig::HttpContext::attach(llhttp_settings_t *settings)
     settings->on_body = [](llhttp_t *parser, const char *at, size_t len) -> int
     {
         auto ctx = static_cast<HttpContext*>(parser->data);
-        // Requests are bounded before authentication. HTTP client responses
-        // may contain larger legitimate daemon block templates.
-        if (parser->type == HTTP_REQUEST && len > 262144 - ctx->body.size()) return -1;
+        // The response allowance includes large daemon templates, but is finite
+        // even for chunked responses without a Content-Length header.
+        const size_t limit = parser->type == HTTP_REQUEST ? 262144 : 64 * 1024 * 1024;
+        if (ctx->body.size() > limit || len > limit - ctx->body.size()) return -1;
         ctx->body.append(at, len);
 
         return 0;

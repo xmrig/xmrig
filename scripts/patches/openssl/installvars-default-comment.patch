@@ -1,0 +1,13 @@
+--- a/util/mkinstallvars.pl
++++ b/util/mkinstallvars.pl
+@@ -46,6 +46,10 @@
+     $keys{$k} = 1;
+     push @{$values{$k}}, $v;
+ }
++
++# COMMENT may be omitted by generated install-data invocations.
++$values{COMMENT} = [ q{} ] unless exists $values{COMMENT};
++$keys{COMMENT} = 1;
+ 
+ # special case for LIBDIR vs libdir.
+ # For installations, They both get their value from ./Configure's --libdir or

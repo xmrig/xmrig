@@ -1,0 +1,116 @@
+From 77bd4ca5e559a92e4f0b2b23ce4b98a9d2975bbf Mon Sep 17 00:00:00 2001
+From: Trust-Worthy <jondeveloper0@gmail.com>
+Date: Fri, 2 Oct 2026 16:05:50 -0400
+Subject: [PATCH] CCM: reject a second AAD or payload update. Fixes
+ CVE-2026-107495
+
+CCM takes the message length, the AAD and the payload in one call each.
+A second AAD call, a second message length, AAD after the payload, or a
+second payload call succeeded and produced a wrong tag. Reject them
+instead.
+
+Track whether AAD was passed in the shared CCM code rather than in each
+hardware implementation, so the check applies on every platform.
+
+Assisted-By: Claude Fable 5.1 <noreply@anthropic.com>
+Assisted-by: Claude:claude-opus-5-5
+Reviewed-by: Tomas Mraz <tomas@openssl.foundation>
+Reviewed-by: Billy Bob Brumley <bbb@iki.fi>
+Merge-date: Wed Dec 23 09:42:29 2026
+Merged-from: https://github.com/openssl/openssl/pull/33903
+(cherry picked from commit e1f2d49c2caeab29ecfd2998f42e29479c46f979)
+---
+ .../ciphers/ciphercommon_ccm.c                | 34 +++++++++++++++++--
+ .../include/prov/ciphercommon_ccm.h           |  1 +
+ 2 files changed, 32 insertions(+), 3 deletions(-)
+
+diff --git a/providers/implementations/ciphers/ciphercommon_ccm.c b/providers/implementations/ciphers/ciphercommon_ccm.c
+index 8baf023036c76..106cbf15e5cb1 100644
+--- a/providers/implementations/ciphers/ciphercommon_ccm.c
++++ b/providers/implementations/ciphers/ciphercommon_ccm.c
+@@ -232,6 +232,12 @@ static int ccm_init(void *vctx, const unsigned char *key, size_t keylen,
+ 
+     ctx->enc = enc;
+ 
++    /* a new key or iv starts a new message */
++    if (key != NULL || iv != NULL) {
++        ctx->len_set = 0;
++        ctx->aad_set = 0;
++    }
++
+     if (iv != NULL) {
+         if (ivlen != ccm_get_ivlen(ctx)) {
+             ERR_raise(ERR_LIB_PROV, PROV_R_INVALID_IV_LENGTH);
+@@ -337,6 +343,11 @@ static int ccm_set_iv(PROV_CCM_CTX *ctx, size_t mlen)
+     if (!hw->setiv(ctx, ctx->iv, ccm_get_ivlen(ctx), mlen))
+         return 0;
+     ctx->len_set = 1;
++    ctx->aad_set = 0;
++
++    /* a new message starts here: no tag yet when encrypting */
++    if (ctx->enc)
++        ctx->tag_set = 0;
+     ctx->msg_m = ctx->m;
+     return 1;
+ }
+@@ -412,14 +423,25 @@ static int ccm_cipher_internal(PROV_CCM_CTX *ctx, unsigned char *out,
+ 
+     if (out == NULL) {
+         if (in == NULL) {
++            /* the message length is set once per message */
++            if (ctx->len_set) {
++                ERR_raise(ERR_LIB_PROV, PROV_R_UPDATE_CALL_OUT_OF_ORDER);
++                goto err;
++            }
+             if (!ccm_set_iv(ctx, len))
+                 goto err;
+-        } else {
+-            /* If we have AAD, we need a message length */
+-            if (!ctx->len_set && len)
++        } else if (len > 0) {
++            /* If we have AAD, we need the message length */
++            if (!ctx->len_set)
++                goto err;
++            /* the AAD is taken in one call, before the payload */
++            if (ctx->aad_set || (ctx->enc && ctx->tag_set)) {
++                ERR_raise(ERR_LIB_PROV, PROV_R_UPDATE_CALL_OUT_OF_ORDER);
+                 goto err;
++            }
+             if (!hw->setaad(ctx, in, len))
+                 goto err;
++            ctx->aad_set = 1;
+         }
+     } else {
+         /* If not set length yet do it */
+@@ -437,6 +459,11 @@ static int ccm_cipher_internal(PROV_CCM_CTX *ctx, unsigned char *out,
+         }
+ 
+         if (ctx->enc) {
++            /* the payload is taken in one call */
++            if (ctx->tag_set) {
++                ERR_raise(ERR_LIB_PROV, PROV_R_UPDATE_CALL_OUT_OF_ORDER);
++                goto err;
++            }
+             if (!hw->auth_encrypt(ctx, in, out, len, NULL, 0))
+                 goto err;
+             ctx->tag_set = 1;
+@@ -470,6 +497,7 @@ void ossl_ccm_initctx(PROV_CCM_CTX *ctx, size_t keybits, const PROV_CCM_HW *hw)
+     ctx->iv_set = 0;
+     ctx->tag_set = 0;
+     ctx->len_set = 0;
++    ctx->aad_set = 0;
+     ctx->l = 8;
+     ctx->m = 12;
+     ctx->tls_aad_len = UNINITIALISED_SIZET;
+diff --git a/providers/implementations/include/prov/ciphercommon_ccm.h b/providers/implementations/include/prov/ciphercommon_ccm.h
+index 61783375f7964..b9265e5ef4873 100644
+--- a/providers/implementations/include/prov/ciphercommon_ccm.h
++++ b/providers/implementations/include/prov/ciphercommon_ccm.h
+@@ -41,6 +41,7 @@ typedef struct prov_ccm_st {
+     unsigned int iv_set : 1; /* Set if an iv is set */
+     unsigned int tag_set : 1; /* Set if tag is valid */
+     unsigned int len_set : 1; /* Set if message length set */
++    unsigned int aad_set : 1; /* Set if AAD has been passed */
+     size_t l, m; /* L and M parameters from RFC3610 */
+     size_t msg_m; /* M encoded for the current or the last message */
+     size_t keylen;

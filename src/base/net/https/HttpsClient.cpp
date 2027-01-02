@@ -20,6 +20,7 @@
 
 #include <cassert>
 #include <openssl/ssl.h>
+#include <openssl/x509v3.h>
 #include <uv.h>
 
 
@@ -36,7 +37,7 @@
 xmrig::HttpsClient::HttpsClient(const char *tag, FetchRequest &&req, const std::weak_ptr<IHttpListener> &listener) :
     HttpClient(tag, std::move(req), listener)
 {
-    m_ctx = SSL_CTX_new(SSLv23_method());
+    m_ctx = SSL_CTX_new(TLS_client_method());
     assert(m_ctx != nullptr);
 
     if (!m_ctx) {
@@ -45,7 +46,8 @@ xmrig::HttpsClient::HttpsClient(const char *tag, FetchRequest &&req, const std::
 
     m_write = BIO_new(BIO_s_mem());
     m_read  = BIO_new(BIO_s_mem());
-    SSL_CTX_set_options(m_ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3);
+    SSL_CTX_set_min_proto_version(m_ctx, TLS1_2_VERSION);
+    SSL_CTX_set_default_verify_paths(m_ctx);
 }
 
 
@@ -57,7 +59,7 @@ xmrig::HttpsClient::~HttpsClient()
 
     if (m_ssl) {
         SSL_free(m_ssl);
-    }
+    } else {BIO_free(m_read);BIO_free(m_write);}
 }
 
 
@@ -75,15 +77,24 @@ const char *xmrig::HttpsClient::tlsVersion() const
 
 void xmrig::HttpsClient::handshake()
 {
+    if (!m_ctx || !m_read || !m_write || !host() || !*host()) return close(UV_EPROTO);
     m_ssl = SSL_new(m_ctx);
     assert(m_ssl != nullptr);
 
     if (!m_ssl) {
-        return;
+        return close(UV_EPROTO);
     }
 
-    SSL_set_connect_state(m_ssl);
     SSL_set_bio(m_ssl, m_read, m_write);
+    if (req().fingerprint.isNull()) {
+        SSL_set_verify(m_ssl, SSL_VERIFY_PEER, nullptr);
+        ASN1_OCTET_STRING *ip = a2i_IPADDRESS(host());
+        if (ip) {
+            ASN1_OCTET_STRING_free(ip);
+            if (X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(m_ssl), host()) != 1) return close(UV_EPROTO);
+        } else if (SSL_set1_host(m_ssl, host()) != 1) return close(UV_EPROTO);
+    }
+    SSL_set_connect_state(m_ssl);
     SSL_set_tlsext_host_name(m_ssl, host());
 
     SSL_do_handshake(m_ssl);
@@ -99,7 +110,8 @@ void xmrig::HttpsClient::read(const char *data, size_t size)
     if (!SSL_is_init_finished(m_ssl)) {
         const int rc = SSL_connect(m_ssl);
 
-        if (rc < 0 && SSL_get_error(m_ssl, rc) == SSL_ERROR_WANT_READ) {
+        const int error = rc <= 0 ? SSL_get_error(m_ssl, rc) : SSL_ERROR_NONE;
+        if (error == SSL_ERROR_WANT_READ || error == SSL_ERROR_WANT_WRITE) {
             flush(false);
         } else if (rc == 1) {
             X509 *cert = SSL_get_peer_certificate(m_ssl);
@@ -112,7 +124,7 @@ void xmrig::HttpsClient::read(const char *data, size_t size)
             m_ready = true;
 
             HttpClient::handshake();
-      }
+      } else {return close(UV_EPROTO);}
 
       return;
     }
@@ -178,7 +190,11 @@ bool xmrig::HttpsClient::verifyFingerprint(X509 *cert)
 
     Cvt::toHex(m_fingerprint, sizeof(m_fingerprint), md, 32);
 
-    return req().fingerprint.isNull() || strncasecmp(m_fingerprint, req().fingerprint.data(), 64) == 0;
+    if (req().fingerprint.isNull()) return SSL_get_verify_result(m_ssl) == X509_V_OK;
+    if (req().fingerprint.size() != 64) return false;
+    unsigned char expected[32];
+    if (!Cvt::fromHex(expected, sizeof(expected), req().fingerprint.data(), 64)) return false;
+    return CRYPTO_memcmp(expected, md, sizeof(expected)) == 0;
 }
 
 

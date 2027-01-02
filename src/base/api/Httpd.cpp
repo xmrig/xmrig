@@ -25,6 +25,9 @@
 #include "base/net/tools/TcpServer.h"
 #include "core/config/Config.h"
 #include "core/Controller.h"
+#include <uv.h>
+#include <cctype>
+#include <algorithm>
 
 
 #ifdef XMRIG_FEATURE_TLS
@@ -37,6 +40,42 @@
 namespace xmrig {
 
 static const char *kAuthorization = "authorization";
+
+static bool loopbackHost(std::string value)
+{
+    if (value.empty()) return false;
+    std::string host, port;
+    if (value.front() == '[') {
+        const auto end = value.find(']');
+        if (end == std::string::npos) return false;
+        host = value.substr(1, end - 1);
+        if (end + 1 < value.size()) {
+            if (value[end + 1] != ':') return false;
+            port = value.substr(end + 2);
+            if (port.empty()) return false;
+        }
+    } else {
+        const auto colon = value.find(':');
+        host = value.substr(0, colon);
+        if (colon != std::string::npos) {
+            port = value.substr(colon + 1);
+            if (port.empty()) return false;
+        }
+    }
+    unsigned number = 0;
+    for (const unsigned char c : port) {
+        if (c < '0' || c > '9' || number > 6553) return false;
+        number = number * 10 + c - '0';
+        if (number > 65535) return false;
+    }
+    std::transform(host.begin(), host.end(), host.begin(), [](unsigned char c) { return std::tolower(c); });
+    if (host == "localhost") return true;
+    in_addr v4{};in6_addr v6{};
+    if (uv_inet_pton(AF_INET, host.c_str(), &v4) == 0)
+        return (ntohl(v4.s_addr) >> 24) == 127;
+    return uv_inet_pton(AF_INET6, host.c_str(), &v6) == 0 && IN6_IS_ADDR_LOOPBACK(&v6);
+}
+
 
 #ifdef _WIN32
 static const char *favicon = nullptr;
@@ -135,6 +174,16 @@ void xmrig::Httpd::onConfigChanged(Config *config, Config *previousConfig)
 
 void xmrig::Httpd::onHttpData(const HttpData &data)
 {
+    const auto &config = m_base->config()->http();
+    if (config.host().data() && loopbackHost(config.host().data())) {
+        const auto host = data.headers.find("host");
+        const auto origin = data.headers.find("origin");
+        if (host == data.headers.end() || !loopbackHost(host->second) ||
+            (origin != data.headers.end() && !origin->second.empty() &&
+             origin->second != "http://" + host->second && origin->second != "https://" + host->second))
+            return HttpApiResponse(data.id(), 403).end();
+    }
+
     if (data.method == HTTP_OPTIONS) {
         return HttpApiResponse(data.id()).end();
     }
