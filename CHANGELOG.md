@@ -53,6 +53,7 @@
 - KawPow: fixed crash on jobs with an invalid block height.
 - Stratum: fixed `client.reconnect`, the old connection was not closed.
 - Fixed aborts in builds with enabled assertions, for example Arch Linux and Debian packages.
+- Linux and macOS: fixed, the miner exited with the terminal although it was started with `nohup`.
 
 # v6.27.0
 - [#3805](https://github.com/xmrig/xmrig/pull/3805) ARM64 JIT: optimized Group E register conversion.
