@@ -9,6 +9,7 @@
 - [#3863](https://github.com/xmrig/xmrig/pull/3863), [#3866](https://github.com/xmrig/xmrig/pull/3866) Linux: fixed `huge-pages-jit` option, huge pages were never requested and memory was leaked.
 - [#3866](https://github.com/xmrig/xmrig/pull/3866) ARM64: RandomX v2 light mode now uses hardware AES.
 - [#3868](https://github.com/xmrig/xmrig/pull/3868) ARM64: faster RandomX dataset init (~1.7x on Apple M4).
+- [#3875](https://github.com/xmrig/xmrig/issues/3875) Fixed, console output was lost if it was redirected to a file.
 - [#3881](https://github.com/xmrig/xmrig/pull/3881) ARM64: ~1% faster RandomX on macOS (Apple M4).
 - [#3883](https://github.com/xmrig/xmrig/pull/3883), [#3885](https://github.com/xmrig/xmrig/pull/3885) ARM64: RandomX JIT optimizations.
 - [#3887](https://github.com/xmrig/xmrig/pull/3887), [#3897](https://github.com/xmrig/xmrig/pull/3897) Hashrate: faster API queries, reduced memory usage.
