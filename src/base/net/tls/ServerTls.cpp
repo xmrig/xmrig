@@ -15,6 +15,9 @@
 #include <openssl/ssl.h>
 
 
+static constexpr size_t kMaxPending = 64 * 1024;
+
+
 xmrig::ServerTls::ServerTls(SSL_CTX *ctx) :
     m_ctx(ctx)
 {
@@ -103,7 +106,8 @@ void xmrig::ServerTls::read()
         parse(buf, bytes_read);
     }
 
-    if (SSL_get_shutdown(m_ssl) & SSL_RECEIVED_SHUTDOWN) {
+    // Answers to key updates stay in m_write until the next send()
+    if ((SSL_get_shutdown(m_ssl) & SSL_RECEIVED_SHUTDOWN) || BIO_ctrl_pending(m_write) > kMaxPending) {
         shutdown();
     }
 }
