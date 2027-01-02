@@ -176,6 +176,10 @@ void xmrig::Network::onConfigChanged(Config *config, Config *previousConfig)
         return;
     }
 
+    if (!m_donate || !m_donate->isActive()) {
+        m_controller->miner()->pause();
+    }
+
     m_strategy->stop();
 
     config->pools().print();

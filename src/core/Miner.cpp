@@ -17,6 +17,7 @@
  */
 
 #include <algorithm>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -129,11 +130,6 @@ public:
 
         if (active && enabled) {
             Nonce::pause(false);
-        }
-
-        if (ticks == 0) {
-            ticks++;
-            timer->start(Hashrate::SampleInterval, Hashrate::SampleInterval);
         }
     }
 
@@ -381,6 +377,7 @@ public:
     Controller *controller;
     Job job;
     mutable std::map<Algorithm::Id, double> maxHashrate;
+    std::unique_ptr<Job> pendingJob;
     std::vector<IBackend *> backends;
     String userJobId;
     Timer *timer        = nullptr;
@@ -509,6 +506,7 @@ void xmrig::Miner::execCommand(char command)
 
 void xmrig::Miner::pause()
 {
+    d_ptr->pendingJob.reset();
     d_ptr->active = false;
     d_ptr->m_taskbar.setActive(false);
 
@@ -553,6 +551,11 @@ void xmrig::Miner::applyEnabled(bool enabled)
         }
     }
 
+    if (enabled && d_ptr->pendingJob) {
+        auto job = std::move(d_ptr->pendingJob);
+        return setJob(*job, job->index() == 1);
+    }
+
     if (!d_ptr->active || (enabled && !d_ptr->isDatasetReady())) {
         return;
     }
@@ -564,6 +567,24 @@ void xmrig::Miner::applyEnabled(bool enabled)
 
 void xmrig::Miner::setJob(const Job &job, bool donate)
 {
+    if (d_ptr->ticks == 0) {
+        d_ptr->ticks++;
+        d_ptr->timer->start(Hashrate::SampleInterval, Hashrate::SampleInterval);
+    }
+
+    if (d_ptr->enabled) {
+        updatePauseState();
+    }
+
+    if (!d_ptr->enabled) {
+        d_ptr->pendingJob.reset(new Job(job));
+        d_ptr->pendingJob->setIndex(donate ? 1 : 0);
+        d_ptr->active = true;
+        d_ptr->m_taskbar.setActive(true);
+
+        return;
+    }
+
     for (IBackend *backend : d_ptr->backends) {
         backend->prepare(job);
     }
@@ -638,6 +659,9 @@ void xmrig::Miner::setJob(const Job &job, bool donate)
 
 void xmrig::Miner::stop()
 {
+    d_ptr->pendingJob.reset();
+    d_ptr->active = false;
+
     Nonce::stop();
 
     for (IBackend *backend : d_ptr->backends) {
@@ -655,7 +679,7 @@ void xmrig::Miner::onConfigChanged(Config *config, Config *previousConfig)
     }
 
     // onDatasetReady() applies the new config to the backends
-    if (!d_ptr->isDatasetReady()) {
+    if (!d_ptr->active || d_ptr->pendingJob || !d_ptr->isDatasetReady()) {
         return;
     }
 
@@ -701,6 +725,17 @@ void xmrig::Miner::onTimer(const Timer *)
 
     d_ptr->ticks++;
 
+    updatePauseState();
+
+    if (stopMiner) {
+        stop();
+    }
+}
+
+
+void xmrig::Miner::updatePauseState()
+{
+    const auto config  = d_ptr->controller->config();
     const bool battery = config->isPauseOnBattery() && Platform::isOnBatteryPower();
     const bool active  = config->isPauseOnActive() && Platform::isUserActive(config->idleTime());
 
@@ -716,10 +751,6 @@ void xmrig::Miner::onTimer(const Timer *)
         d_ptr->battery_power = battery;
         d_ptr->user_active   = active;
         applyEnabled(!d_ptr->manual_pause && !battery && !active);
-    }
-
-    if (stopMiner) {
-        stop();
     }
 }
 
@@ -768,7 +799,7 @@ void xmrig::Miner::onRequest(IApiRequest &request)
 #ifdef XMRIG_ALGO_RANDOMX
 void xmrig::Miner::onDatasetReady()
 {
-    if (!Rx::isReady(job())) {
+    if (!d_ptr->active || d_ptr->pendingJob || !Rx::isReady(job())) {
         return;
     }
 
